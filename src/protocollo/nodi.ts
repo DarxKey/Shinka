@@ -99,6 +99,8 @@ export type RiferitoDalNodo =
   | { tipo: "esito-su-host"; idRichiesta: string; esito: EsitoSuHost }
   /** Com'è andata la scelta di far partire il nodo a ogni accesso a Windows. */
   | { tipo: "avvio-con-windows-esito"; idRichiesta: string; attivo?: boolean; motivo?: string }
+  /** Com'è finito il cambio della modalità amministratore (ADR 0067); con `riparte` il nodo sta ripartendo. */
+  | { tipo: "amministratore-esito"; idRichiesta: string; attivo?: boolean; riparte?: boolean; motivo?: string }
   /** Il modello locale in rete chiesto dal centro risponde sulla sua porta, oppure perché no. */
   | { tipo: "modello-preso"; idPresa: string; porta?: number; motivo?: string }
   /** I modelli tra cui scegliere in questo ambiente, per la scheda di un progetto che nasce qui. */
@@ -145,6 +147,8 @@ export type MessaggioNodo =
       centro?: string;
       /** Su Windows: vero se il nodo parte a ogni accesso, falso se no. Manca dove non si sa o non vale. */
       avvioConWindows?: boolean;
+      /** Su Windows, con l'icona: se il proprietario lo fa partire come amministratore, e se adesso lo è (ADR 0067). */
+      amministratore?: StatoAmministratore;
       /** I progetti con lavoro fatto offline da consegnare (ADR 0056): finché non arriva, il centro non vi scrive. */
       offline?: string[];
       /**
@@ -166,6 +170,8 @@ export type ComandoPerNodo =
   | { tipo: "termina-processo"; idRichiesta: string; pid: number }
   /** Su Windows: fa partire il nodo, con la sua icona, a ogni accesso, oppure smette. */
   | { tipo: "avvio-con-windows"; idRichiesta: string; attivo: boolean }
+  /** Far partire il nodo come amministratore, oppure no (ADR 0067): sul PC Windows chiede di confermarlo. */
+  | { tipo: "amministratore"; idRichiesta: string; attivo: boolean }
   /**
    * Una conversazione di un altro ambiente usa un modello locale in rete di questo: il nodo accende
    * il server, se serve, e lo tiene acceso finché il centro non lo lascia (ADR 0053).
@@ -350,10 +356,29 @@ export interface Ambiente {
   ponte?: { porta: number; aperto: boolean; motivo?: string };
   /** Su Windows, per un nodo collegato che lo sa dire: se parte a ogni accesso. */
   avvioConWindows?: boolean;
+  /** Su Windows, per un nodo collegato che lo sa dire: la modalità amministratore (ADR 0067). */
+  amministratore?: StatoAmministratore;
   /** Per un nodo collegato su Windows o macOS: che cosa c'è per guidare Chrome (ADR 0063). */
   chrome?: StatoChrome;
   /** Vero se il proprietario ha acceso Chrome per Claude in questo ambiente. */
   browserDelPc?: boolean;
+}
+
+/**
+ * La modalità amministratore di un nodo Windows (ADR 0067): `attivo` se il proprietario lo fa partire
+ * come amministratore, `elevato` se il processo lo è adesso. Possono differire per poco: dopo il cambio,
+ * finché il nodo non è ripartito.
+ */
+export interface StatoAmministratore {
+  attivo: boolean;
+  elevato: boolean;
+}
+
+/** Una modalità amministratore come la manda un nodo: solo i due vero/falso. */
+export function leggiStatoAmministratore(valore: unknown): StatoAmministratore | undefined {
+  if (typeof valore !== "object" || valore === null) return undefined;
+  const { attivo, elevato } = valore as Record<string, unknown>;
+  return typeof attivo === "boolean" && typeof elevato === "boolean" ? { attivo, elevato } : undefined;
 }
 
 /** L'aggiornamento di un nodo alla versione del centro: in corso, oppure non riuscito. */

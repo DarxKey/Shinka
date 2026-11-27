@@ -198,7 +198,14 @@ export function azioniDellaHome(opzioni: OpzioniStrumentiHome) {
           : ambiente.chrome.estensione
             ? "; Chrome con Claude in Chrome: c'è, ma il proprietario non l'ha acceso per Claude (lo fa dalla pagina Ambienti)"
             : "";
-    return `- nome: "${ambiente.nome}"; sistema: ${ambiente.sistema}${offre}; ${comeAgire}${chrome}`;
+    // Come gira il nodo di un PC Windows (ADR 0067): se i comandi lì hanno i diritti di amministratore.
+    const amministratore =
+      ambiente.amministratore === undefined
+        ? ""
+        : ambiente.amministratore.elevato
+          ? "; i comandi lì girano come amministratore (servizi, processi di sistema, impostazioni di Windows)"
+          : "; i comandi lì girano come utente normale, senza diritti di amministratore: il proprietario li dà dalla pagina Ambienti";
+    return `- nome: "${ambiente.nome}"; sistema: ${ambiente.sistema}${offre}; ${comeAgire}${chrome}${amministratore}`;
   };
   const elencoAttivi = (): string => attivi().map(descriviAmbiente).join("\n");
 

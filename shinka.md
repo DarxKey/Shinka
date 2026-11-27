@@ -2,7 +2,7 @@
 
 ## Specifica funzionale e architetturale
 
-**Versione:** 2.32 | **Data:** 25 novembre 2026 | **Stato:** baseline concordata; l'avanzamento degli incrementi è in [STATO.md](STATO.md)
+**Versione:** 2.33 | **Data:** 27 novembre 2026 | **Stato:** baseline concordata; l'avanzamento degli incrementi è in [STATO.md](STATO.md)
 
 Sostituisce la specifica "Atlas Agent 1.0", conservata in [archivio/atlas-agent-v1.md](archivio/atlas-agent-v1.md). I termini usati qui sono definiti in [GLOSSARY.md](GLOSSARY.md). Le decisioni di fondo sono motivate in [docs/adr/](docs/adr/). Lo stato dei lavori è in [STATO.md](STATO.md).
 
@@ -67,6 +67,8 @@ La versione 2.30 rende il browser del PC accessibile dall'interfaccia e lo dà a
 La versione 2.31 cambia ancora la regola del browser del PC: le azioni nel browser chiedono il consenso del proprietario in «Chiedi sempre» e in «Modifiche libere», ma non in «Automatico» e «Senza permessi», dove lui ha scelto di non essere chiesto; lì i divieti nel browser li fanno valere le istruzioni di Claude. Il lavoro della Home nel browser prende il modo della Home. Cambia la sezione 4.7 e la prova A51. La scelta è del proprietario, del 25 novembre 2026, ed è motivata in [docs/adr/0064](docs/adr/0064-nel-browser-del-pc-il-consenso-segue-il-modo-dei-permessi.md).
 
 La versione 2.32 lascia raggiungere il centro da Internet a un nodo fuori casa senza pubblicare l'interfaccia: una porta solo per i nodi, che fa passare soltanto il loro collegamento cifrato, dove un nodo nuovo si presenta solo mentre c'è un invito aperto; i nodi ricevono dal centro l'indirizzo da Internet e lo usano quando quello di sempre non risponde. Sul collegamento dei nodi, anche attraverso un ponte, passano solo le loro rotte. Cambiano le sezioni 3 e 4.3; si aggiunge la prova A97. La scelta è del proprietario, del 25 novembre 2026, ed è motivata in [docs/adr/0065](docs/adr/0065-la-porta-solo-per-i-nodi.md).
+
+La versione 2.33 lascia che il nodo di un PC Windows giri come amministratore, se il proprietario lo sceglie per quell'ambiente e lo conferma sul PC con la richiesta di Windows; lo stato si vede nella pagina Ambienti e nell'elenco degli ambienti della Home. Cambia la sezione 4.3; si aggiunge la prova A98. La scelta è del proprietario, del 27 novembre 2026, ed è motivata in [docs/adr/0067](docs/adr/0067-il-nodo-windows-come-amministratore.md).
 
 ## 1. Cos'è Shinka
 
@@ -169,6 +171,7 @@ Aperto un progetto, il lavoro prosegue lì: la Home ne riferisce e vi inoltra is
 - Il terminale e l'anteprima di un progetto agiscono nel suo ambiente. Le applicazioni con finestra, come Unity e Blender, si vedono sullo schermo di quell'ambiente e non nell'anteprima.
 - Gli stack di prova e l'uso delle credenziali passano sempre dal gateway del centro, qualunque sia l'ambiente. Fa eccezione una credenziale per SSH che il proprietario ha dato a un ambiente (sezione 4.8): un comando su un host che il gateway non raggiunge lo esegue il nodo di quell'ambiente, dopo che il gateway lo ha controllato.
 - Di ogni ambiente attivo si vede a che versione di Shinka è il suo nodo, e se è indietro rispetto al centro.
+- Il nodo di un PC Windows gira come l'utente, senza i diritti di amministratore. Il proprietario può farlo girare come amministratore, ambiente per ambiente: lo sceglie dalla pagina Ambienti, dopo un avviso, e lo conferma sul PC con la richiesta di Windows; da lì il nodo parte così a ogni accesso, finché lui non lo spegne. I modi dei permessi valgono come prima. La pagina Ambienti e l'elenco degli ambienti della Home dicono se un nodo gira come amministratore.
 - Di ogni ambiente attivo il proprietario vede, in una pagina, come stanno processore, memoria e disco mentre guarda, i processi che pesano di più e, dove c'è Docker, i container con stato e risorse. Li legge il nodo dell'ambiente, solo finché la pagina è aperta: non tiene una storia e non tocca nulla. È una vista del proprietario: le conversazioni non la ricevono.
 
 ### 4.4 Progetto
@@ -499,6 +502,7 @@ Ogni incremento deve essere usabile e dimostrabile prima di passare al successiv
 | A95 | Il proprietario dà a PC ATES una credenziale per un host che il gateway non raggiunge, poi chiude il vault | Il comando su quell'host lo esegue il nodo di PC ATES e finisce nel registro del gateway; il valore non compare tra i dati del centro; la credenziale del server non si dà a un ambiente; chiuso il vault, il nodo la dimentica |
 | A96 | La Home fa un lavoro nel Chrome di PC ATES, con Chrome acceso per l'ambiente | Ogni azione nel browser chiede il consenso nella chat della Home, e parte solo con il sì; alla fine la Home riceve il risultato e la conversazione sul PC si chiude |
 | A97 | La porta solo per i nodi è aperta su Internet; PC ATES, fuori casa, non raggiunge l'indirizzo di sempre; qualcuno da Internet prova la porta | PC ATES si collega dall'indirizzo da Internet e lavora come a casa; chi prova la porta non vede pagine né API e non arriva all'entrata; un nodo sconosciuto, senza un invito aperto, non compare nemmeno tra le richieste |
+| A98 | Il proprietario accende «Come amministratore» per PC ATES e conferma sul PC; poi la Home ferma un servizio di sistema | Il nodo riparte come amministratore e lo resta dopo un riavvio del PC; la Home lo sa dall'elenco degli ambienti e il servizio si ferma, con il consenso del modo dei permessi; spenta la scelta, il nodo riparte come utente normale |
 
 ## 10. Regole per chi implementa
 

@@ -85,6 +85,8 @@ export interface ContestoLavoro {
   sceltaChrome?: { imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
   /** I processi accesi da Shinka qui: per terminarne uno bloccato. */
   processiDiShinka?: { termina(pid: number): Promise<{ riuscita: boolean; testo: string }> };
+  /** Su Windows: la modalità amministratore (ADR 0067). Senza, il nodo non la sa cambiare. */
+  amministratore?: { imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
   /** Su Windows: il collegamento che fa partire il nodo a ogni accesso. Senza, il nodo non lo sa cambiare. */
   avvioConWindows?: { imposta(attivo: boolean): Promise<{ attivo: boolean } | { motivo: string }> };
   /** Il ponte per le macchine che non vedono il centro (ADR 0058). Senza, il nodo non lo sa aprire. */
@@ -246,6 +248,19 @@ export class LavoroDelNodo {
               tipo: "ponte-esito",
               motivo: (errore as NodeJS.ErrnoException).code === "EADDRINUSE" ? `La porta ${porta} è già occupata su questa macchina: scegline un'altra.` : errore instanceof Error ? errore.message : String(errore),
             }),
+        );
+        return;
+      }
+      case "amministratore": {
+        const { idRichiesta, attivo } = comando;
+        const amministratore = this.#contesto.amministratore;
+        if (amministratore === undefined) {
+          this.#contesto.riferisci({ tipo: "amministratore-esito", idRichiesta, motivo: "Questo nodo non lo sa fare: vale su Windows, per un nodo installato con il comando di una riga." });
+          return;
+        }
+        void amministratore.imposta(attivo).then(
+          (esito) => this.#contesto.riferisci({ tipo: "amministratore-esito", idRichiesta, ...esito }),
+          (errore: unknown) => this.#contesto.riferisci({ tipo: "amministratore-esito", idRichiesta, motivo: errore instanceof Error ? errore.message : String(errore) }),
         );
         return;
       }

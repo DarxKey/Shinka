@@ -242,6 +242,10 @@ _Avoid_: relay, proxy, gateway
 Una porta del centro, accesa dal proprietario, da aprire su Internet perché un nodo fuori casa raggiunga il centro: fa passare solo il collegamento cifrato dei nodi, senza pagine, API né entrata con la password. Il suo indirizzo da Internet il centro lo dice ai nodi che accoglie.
 _Avoid_: porta pubblica, port forwarding, DMZ
 
+**Come amministratore**:
+La modalità di un nodo Windows che il proprietario sceglie per l'ambiente e conferma sul PC: il nodo, e i comandi che vi lancia Claude, girano con i diritti di amministratore, anche a ogni accesso.
+_Avoid_: elevato, admin mode, root
+
 **Riquadro di cifre**:
 Un disegno nel testo di una risposta, scritto come blocco `riquadro`: un titolo e una riga per voce con la sua cifra, in verde ciò che entra e in rosso ciò che esce. Serve per bilanci, totali e conti.
 _Avoid_: card, KPI, widget

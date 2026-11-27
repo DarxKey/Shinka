@@ -33,6 +33,8 @@ export interface OpzioniAvvioConWindows {
   /** La cartella di PowerShell, per il programma del collegamento. */
   powershell?: string;
   esegui?: EseguiPowerShell;
+  /** Vero se il nodo parte come amministratore (ADR 0067): allora parte a ogni accesso con un'attività pianificata. */
+  comeAmministratore?: () => boolean;
 }
 
 /** Una stringa per PowerShell tra apici singoli. */
@@ -51,7 +53,7 @@ export class AvvioConWindows {
    * Quello di questa macchina, se il nodo è stato installato con il comando di una riga (ha l'icona);
    * nulla fuori da Windows o con un'installazione fatta a mano, dove da qui non si sa cambiarlo.
    */
-  static diQuestaMacchina(): AvvioConWindows | undefined {
+  static diQuestaMacchina(comeAmministratore?: () => boolean): AvvioConWindows | undefined {
     const dati = process.env.SHINKA_DATI_NODO;
     const appdata = process.env.APPDATA;
     if (process.platform !== "win32" || dati === undefined || appdata === undefined) return undefined;
@@ -61,16 +63,21 @@ export class AvvioConWindows {
       cartella,
       esecuzioneAutomatica: join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", "Startup"),
       powershell: join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0"),
+      ...(comeAmministratore === undefined ? {} : { comeAmministratore }),
     });
   }
 
   /** Vero se adesso il nodo parte a ogni accesso. */
   attivo(): boolean {
+    if (this.#o.comeAmministratore?.() === true) return true;
     return existsSync(join(this.#o.esecuzioneAutomatica, COLLEGAMENTO_DEL_NODO));
   }
 
   /** Mette o toglie il collegamento; com'è dopo, o perché non si è potuto. */
   async imposta(attivo: boolean): Promise<{ attivo: boolean } | { motivo: string }> {
+    if (this.#o.comeAmministratore?.() === true) {
+      return attivo ? { attivo: true } : { motivo: "Come amministratore il nodo parte sempre a ogni accesso: per cambiarlo, spegni prima «Come amministratore»." };
+    }
     const collegamento = join(this.#o.esecuzioneAutomatica, COLLEGAMENTO_DEL_NODO);
     // Percorsi di Windows, scritti nel collegamento così come li leggerà Windows.
     const icona = win32.join(this.#o.cartella, "guardiano", "icona-windows.ps1");

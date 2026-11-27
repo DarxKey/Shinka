@@ -35,6 +35,7 @@ import { leggiRichiestaAccessi } from "../protocollo/accessi.ts";
 import {
   INTERVALLO_BATTITO_MS,
   NOME_TLS_DEI_NODI,
+  type StatoAmministratore,
   PERCORSO_COLLEGAMENTO,
   type ComandoPerNodo,
   type MessaggioCentro,
@@ -96,6 +97,8 @@ export interface ConfigurazioneCollegamento {
   aggiornamentoFallito?(): { versione: string; motivo: string } | undefined;
   /** Su Windows: se il nodo parte a ogni accesso, chiesto quando si presenta; nulla dove non si sa. */
   avvioConWindows?(): boolean | undefined;
+  /** Su Windows: la modalità amministratore (ADR 0067), chiesta quando si presenta; nulla dove non vale. */
+  amministratore?(): StatoAmministratore | undefined;
   /** I progetti con lavoro fatto offline da consegnare (ADR 0056). */
   offline?(): string[];
   /** La chiave pubblica con cui il nodo riceve le credenziali del vault (ADR 0062). */
@@ -246,6 +249,7 @@ export class CollegamentoAlCentro {
       }
       const fallito = this.#cfg.aggiornamentoFallito?.();
       const avvioConWindows = this.#cfg.avvioConWindows?.();
+      const amministratore = this.#cfg.amministratore?.();
       const offline = this.#cfg.offline?.() ?? [];
       const chrome = this.#cfg.chrome?.();
       this.#manda({
@@ -263,6 +267,7 @@ export class CollegamentoAlCentro {
         // L'indirizzo con cui il nodo raggiunge il centro: per reinstallarlo con lo stesso.
         centro: this.#cfg.centro,
         ...(avvioConWindows === undefined ? {} : { avvioConWindows }),
+        ...(amministratore === undefined ? {} : { amministratore }),
         ...(offline.length === 0 ? {} : { offline }),
         ...(this.#cfg.chiaveVault === undefined ? {} : { chiaveVault: this.#cfg.chiaveVault }),
         ...(chrome?.stato === undefined ? {} : { chrome: chrome.stato, browserDelPc: chrome.acceso }),
@@ -609,6 +614,11 @@ export function leggiComando(campi: Record<string, unknown>): ComandoPerNodo | u
       const porta = campi.porta;
       if (porta === null) return { tipo: "ponte", porta: null };
       return typeof porta === "number" && Number.isInteger(porta) && porta > 0 && porta < 65536 ? { tipo: "ponte", porta } : undefined;
+    }
+    case "amministratore": {
+      const idRichiesta = testo("idRichiesta");
+      if (idRichiesta === undefined || typeof campi.attivo !== "boolean") return undefined;
+      return { tipo: "amministratore", idRichiesta, attivo: campi.attivo };
     }
     case "avvio-con-windows": {
       const idRichiesta = testo("idRichiesta");

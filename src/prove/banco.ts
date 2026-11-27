@@ -62,6 +62,7 @@ import { preparaCartellaProgetti } from "../nodo/cartella-progetti.ts";
 import { CredenzialiDelegate } from "../nodo/credenziali-delegate.ts";
 import { leggiChiavePrivata, nuovaCoppia } from "../protocollo/sigillo.ts";
 import type { StatoChrome } from "../protocollo/browser-del-pc.ts";
+import type { StatoAmministratore } from "../protocollo/nodi.ts";
 import { ProposteRicordate, postiDegliArchivi } from "../centro/proposte-ricordate.ts";
 import { LavoroOffline } from "../nodo/offline.ts";
 import { Memoria } from "../centro/memoria.ts";
@@ -1012,6 +1013,8 @@ export async function avviaNodo(
     modelli?: NonNullable<ContestoLavoro["modelli"]>;
     /** Che cosa c'è per guidare Chrome su questa macchina, e se è acceso (ADR 0063). Senza, il nodo non lo dice. */
     chrome?: { stato: StatoChrome; acceso: boolean };
+    /** La modalità amministratore di un nodo Windows (ADR 0067). Senza, il nodo non la dice. */
+    amministratore?: { stato(): StatoAmministratore; imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
   } = {},
 ): Promise<NodoInProva> {
   if (!banco.centro.server.listening) await banco.centro.listen({ host: "127.0.0.1", port: 0 });
@@ -1029,6 +1032,7 @@ export async function avviaNodo(
   const chrome = opzioni.chrome === undefined ? undefined : { ...opzioni.chrome };
   const lavoro = new LavoroDelNodo({
     credenziali,
+    ...(opzioni.amministratore === undefined ? {} : { amministratore: opzioni.amministratore }),
     ...(chrome === undefined
       ? {}
       : {
@@ -1097,6 +1101,7 @@ export async function avviaNodo(
     radiceProgetti,
     chiaveVault: coppiaVault.pubblica,
     ...(chrome === undefined ? {} : { chrome: () => ({ stato: chrome.stato, acceso: chrome.acceso }) }),
+    ...(opzioni.amministratore === undefined ? {} : { amministratore: () => opzioni.amministratore?.stato() }),
     ...(opzioni.versione === undefined ? {} : { versione: opzioni.versione }),
     ...(opzioni.aggiorna === undefined ? {} : { siAggiorna: true }),
     ...(opzioni.aggiornamentoFallito === undefined ? {} : { aggiornamentoFallito: () => opzioni.aggiornamentoFallito }),

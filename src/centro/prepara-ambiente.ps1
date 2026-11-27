@@ -77,6 +77,15 @@ function Prepara-AmbienteShinka {
 
     New-Item -ItemType Directory -Force -Path $cartella | Out-Null
 
+    # Un nodo che il proprietario fa partire come amministratore (ADR 0067) si ferma e si riavvia solo
+    # da un PowerShell aperto come amministratore.
+    $comeAmministratore = $null -ne (Get-ScheduledTask -TaskName 'Shinka nodo (amministratore)' -ErrorAction SilentlyContinue)
+    $elevato = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($comeAmministratore -and -not $elevato) {
+      Fallisci 'qui il nodo gira come amministratore: rilancia il comando in un PowerShell aperto come amministratore, oppure spegni prima «Come amministratore» dalla pagina Ambienti.'
+      return
+    }
+
     # L'icona del nodo si chiude: sta in guardiano\, che viene sostituita, e ripartirà con quella nuova.
     $icone = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -match 'icona-windows\.ps1' })
     foreach ($aperta in $icone) { Stop-Process -Id $aperta.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -150,13 +159,16 @@ function Prepara-AmbienteShinka {
   Passo 'Faccio partire il nodo e la sua icona a ogni accesso a Windows'
   $esecuzioneAutomatica = Join-Path ([Environment]::GetFolderPath('Startup')) 'Shinka nodo.lnk'
   $shell = New-Object -ComObject WScript.Shell
-  $collegamento = $shell.CreateShortcut($esecuzioneAutomatica)
-  $collegamento.TargetPath = Join-Path $PSHOME 'powershell.exe'
-  $collegamento.Arguments = $argomentiIcona
-  $collegamento.WorkingDirectory = $cartella
-  $collegamento.WindowStyle = 7
-  $collegamento.Description = 'Nodo di Shinka'
-  $collegamento.Save()
+  # Come amministratore parte con la sua attività pianificata, che resta com'è.
+  if (-not $comeAmministratore) {
+    $collegamento = $shell.CreateShortcut($esecuzioneAutomatica)
+    $collegamento.TargetPath = Join-Path $PSHOME 'powershell.exe'
+    $collegamento.Arguments = $argomentiIcona
+    $collegamento.WorkingDirectory = $cartella
+    $collegamento.WindowStyle = 7
+    $collegamento.Description = 'Nodo di Shinka'
+    $collegamento.Save()
+  }
   # Un avvio di prima, fatto a mano o da una versione vecchia (per esempio un .vbs), partirebbe insieme
   # a questo: si toglie, con i suoi script.
   foreach ($vecchio in @(Get-ChildItem -LiteralPath ([Environment]::GetFolderPath('Startup')) -Filter '*.lnk' -ErrorAction SilentlyContinue)) {
@@ -172,9 +184,14 @@ function Prepara-AmbienteShinka {
   if (-not (Test-Path -LiteralPath $registro)) { New-Item -ItemType File -Path $registro | Out-Null }
   $inizio = @(Get-Content -LiteralPath $registro -Encoding UTF8).Count
   Passo 'Faccio partire il nodo'
-  & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $avvio
-  # L'icona trova il nodo già acceso e lo tiene d'occhio; se non si può mostrare, il nodo resta acceso lo stesso.
-  Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argomentiIcona -WindowStyle Hidden
+  if ($comeAmministratore) {
+    # Con la sua attività: l'icona parte come amministratore, e avvia il nodo.
+    Start-ScheduledTask -TaskName 'Shinka nodo (amministratore)'
+  } else {
+    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $avvio
+    # L'icona trova il nodo già acceso e lo tiene d'occhio; se non si può mostrare, il nodo resta acceso lo stesso.
+    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argomentiIcona -WindowStyle Hidden
+  }
 
   Passo 'Aspetto che il nodo si presenti al centro'
   $esito = ''

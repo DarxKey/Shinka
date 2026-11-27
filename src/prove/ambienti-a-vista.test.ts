@@ -276,3 +276,62 @@ test("un ambiente fa da ponte per un'altra macchina: si accende dalla pagina, di
   await nodo.getByRole("button", { name: "Fai da ponte per un'altra macchina" }).waitFor();
   await finche(() => ponte.porta === undefined, "il nodo chiude il ponte");
 });
+
+test("un nodo Windows come amministratore: spento di solito, si accende solo dopo l'avviso, e lo stato si legge (ADR 0067)", { skip: salta, timeout: 120_000 }, async (t) => {
+  const banco = await allestisci(t, { cartellaWeb });
+  await banco.centro.listen({ host: "127.0.0.1", port: 0 });
+  let stato = { attivo: false, elevato: false };
+  let chieste = 0;
+  await avviaNodoAccettato(t, banco, {
+    amministratore: {
+      stato: () => stato,
+      imposta: async (attivo) => {
+        chieste++;
+        stato = { ...stato, attivo };
+        return { attivo, riparte: true };
+      },
+    },
+  });
+  const indirizzo = `http://localhost:${(banco.centro.server.address() as AddressInfo).port}`;
+  const browser = await chromium.launch({
+    chromiumSandbox: disponibile?.recinto !== false,
+    ...(disponibile?.canale === undefined ? {} : { channel: disponibile.canale }),
+    ...(disponibile?.eseguibile === undefined ? {} : { executablePath: disponibile.eseguibile }),
+  });
+  t.after(() => browser.close());
+  const pagina = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  await pagina.goto(`${indirizzo}/`);
+  await pagina.fill("#password", PASSWORD);
+  await pagina.click('button[type="submit"]');
+  await pagina.locator("form.scrittura textarea").waitFor();
+  await pagina.locator(".menu-pagine > summary").click();
+  await pagina.locator(".voci-pagine").getByRole("button", { name: /Ambienti/ }).click();
+  const voce = pagina.getByRole("region", { name: "Ambienti" }).locator("li.ambiente", { hasText: "PC Windows" });
+  const casella = voce.getByLabel(/Come amministratore/);
+  await casella.waitFor();
+  assert.equal(await casella.isChecked(), false);
+  await voce.getByText(/gira come utente normale/).waitFor();
+
+  // Accenderla chiede prima di leggere l'avviso; annullare non cambia nulla.
+  await casella.click();
+  const avviso = voce.getByRole("alertdialog", { name: "Far girare il nodo come amministratore" });
+  await avviso.getByText(/può fare tutto/).waitFor();
+  await avviso.getByText(/Controllo account utente/).waitFor();
+  const cartellaImmagini = process.env.SHINKA_PROVA_IMMAGINI;
+  if (cartellaImmagini !== undefined) await voce.screenshot({ path: join(cartellaImmagini, "amministratore-avviso.png") });
+  await avviso.getByRole("button", { name: "Annulla" }).click();
+  assert.equal(chieste, 0);
+  assert.equal(await casella.isChecked(), false);
+
+  await casella.click();
+  await avviso.getByRole("button", { name: "Fallo girare come amministratore" }).click();
+  await voce.getByRole("status").filter({ hasText: "il nodo riparte come amministratore" }).waitFor();
+  assert.equal(chieste, 1);
+  await finche(() => banco.ambienti.stato().ambienti.find((uno) => uno.id === ID_NODO)?.amministratore?.attivo === true, "la pagina lo sa");
+  assert.equal(await casella.isChecked(), true);
+
+  // Spegnerla non chiede l'avviso.
+  await casella.click();
+  await voce.getByRole("status").filter({ hasText: "il nodo riparte come utente normale" }).waitFor();
+  assert.equal(chieste, 2);
+});

@@ -20,6 +20,7 @@ import {
   type RichiestaCollegamento,
   type RiferitoDalNodo,
   type StatoAmbienti,
+  type StatoAmministratore,
 } from "../protocollo/nodi.ts";
 import type { DecisionePermesso } from "../protocollo/eventi.ts";
 import { inBreve } from "../protocollo/versione.ts";
@@ -69,6 +70,8 @@ export interface VersioneDelNodo {
   siAggiorna: boolean;
   /** Su Windows: se parte a ogni accesso; manca se il nodo non lo dice. */
   avvioConWindows?: boolean;
+  /** Su Windows: la modalità amministratore (ADR 0067); manca se il nodo non la dice. */
+  amministratore?: StatoAmministratore;
   /** La chiave con cui il nodo riceve le credenziali del vault (ADR 0062); manca se il nodo non la dice. */
   chiaveVault?: string;
   /** Che cosa c'è per guidare Chrome, e se il proprietario lo ha acceso (ADR 0063). */
@@ -108,6 +111,7 @@ function versioneDichiarata(presentazione: Presentazione): VersioneDelNodo {
     ...(presentazione.versione === undefined ? {} : { versione: presentazione.versione }),
     siAggiorna: presentazione.siAggiorna === true,
     ...(presentazione.avvioConWindows === undefined ? {} : { avvioConWindows: presentazione.avvioConWindows }),
+    ...(presentazione.amministratore === undefined ? {} : { amministratore: presentazione.amministratore }),
     ...(presentazione.chiaveVault === undefined ? {} : { chiaveVault: presentazione.chiaveVault }),
     ...(presentazione.chrome === undefined ? {} : { chrome: presentazione.chrome, browserDelPc: presentazione.browserDelPc === true }),
   };
@@ -307,6 +311,14 @@ export class RegistroAmbienti {
     this.#avvisa();
   }
 
+  /** Il nodo ha cambiato la modalità amministratore; com'è il processo adesso lo dirà quando ripartirà. */
+  segnaAmministratore(idAmbiente: string, attivo: boolean): void {
+    const collegato = this.#collegati.get(idAmbiente);
+    if (collegato === undefined) return;
+    collegato.amministratore = { attivo, elevato: collegato.amministratore?.elevato ?? false };
+    this.#avvisa();
+  }
+
   segnaAvvioConWindows(idAmbiente: string, attivo: boolean): void {
     const collegato = this.#collegati.get(idAmbiente);
     if (collegato === undefined || collegato.avvioConWindows === attivo) return;
@@ -473,6 +485,7 @@ export class RegistroAmbienti {
           ...(aggiornamento === undefined ? {} : { aggiornamento: { ...aggiornamento, versione: inBreve(aggiornamento.versione) } }),
           ...(nodo.indirizzoDelCentro === undefined ? {} : { indirizzoDelCentro: nodo.indirizzoDelCentro }),
           ...(collegato?.avvioConWindows === undefined ? {} : { avvioConWindows: collegato.avvioConWindows }),
+          ...(collegato?.amministratore === undefined ? {} : { amministratore: { ...collegato.amministratore } }),
           ...(collegato?.chrome === undefined ? {} : { chrome: collegato.chrome, browserDelPc: collegato.browserDelPc === true }),
           ...(collegato?.canale.indirizzo === undefined ? {} : { indirizzoDelNodo: collegato.canale.indirizzo }),
           ...(nodo.ponte === undefined
@@ -545,6 +558,7 @@ export class RegistroAmbienti {
       ...(dichiarata.versione === undefined ? {} : { versione: dichiarata.versione }),
       siAggiorna: dichiarata.siAggiorna,
       ...(dichiarata.avvioConWindows === undefined ? {} : { avvioConWindows: dichiarata.avvioConWindows }),
+      ...(dichiarata.amministratore === undefined ? {} : { amministratore: dichiarata.amministratore }),
       ...(dichiarata.chiaveVault === undefined ? {} : { chiaveVault: dichiarata.chiaveVault }),
       ...(dichiarata.chrome === undefined ? {} : { chrome: dichiarata.chrome, browserDelPc: dichiarata.browserDelPc === true }),
       cifrato: canale.cifrato === true,

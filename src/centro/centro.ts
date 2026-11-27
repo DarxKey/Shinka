@@ -13,6 +13,7 @@ import type { CatalogoDeiModelli } from "./catalogo-modelli.ts";
 import type { StatoEstensioniDelProgetto } from "../protocollo/progetti.ts";
 import { tipoInParole } from "../protocollo/estensioni.ts";
 import { AvvioConWindows } from "./avvio-con-windows.ts";
+import { AmministratoreNegliAmbienti } from "./amministratore.ts";
 import { CartellaDeiProgetti } from "./cartella-progetti.ts";
 import { ChromeNegliAmbienti } from "./chrome-negli-ambienti.ts";
 import type { PrimoAvvio } from "./primo-avvio.ts";
@@ -42,7 +43,9 @@ import { cercaNelleConversazioni, type ConversazioneDaCercare } from "./ricerca.
 import { esportaInMarkdown, nomeDellEsportazione } from "./esportazione.ts";
 import { FINE_STORIA, leggiAnteprimaRiavvolgimento, leggiRispostaAlleDomande, type DecisionePermesso, type EventoArchiviato, type EventoConversazione } from "../protocollo/eventi.ts";
 import {
+  leggiStatoAmministratore,
   NOME_TLS_DEI_NODI,
+  type StatoAmministratore,
   PERCORSO_COLLEGAMENTO,
   TEMPO_PER_PRESENTARSI_MS,
   type EsitoSuHost,
@@ -1809,6 +1812,17 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     },
   );
 
+  // Un nodo Windows come amministratore (ADR 0067): lo sceglie il proprietario, e lo conferma sul PC.
+  const amministratore = new AmministratoreNegliAmbienti(ambienti);
+  app.post<{ Params: { id: string }; Body: { attivo: boolean } }>(
+    "/api/ambienti/:id/amministratore",
+    { schema: { body: { type: "object", required: ["attivo"], additionalProperties: false, properties: { attivo: { type: "boolean" } } } } },
+    async (richiesta, risposta) => {
+      const esito = await amministratore.imposta(richiesta.params.id, richiesta.body.attivo);
+      return "motivo" in esito ? risposta.code(409).send({ errore: esito.motivo }) : esito;
+    },
+  );
+
   // Chrome per Claude in un ambiente (ADR 0063): lo accende e lo spegne il proprietario dalla pagina degli ambienti.
   const chromeNegliAmbienti = new ChromeNegliAmbienti(ambienti);
   app.post<{ Params: { id: string }; Body: { attivo: boolean } }>(
@@ -2977,6 +2991,7 @@ function leggiMessaggioNodo(testo: string): MessaggioNodo | undefined {
         ...(aggiornamentoFallito === undefined ? {} : { aggiornamentoFallito }),
         ...(typeof campi.centro === "string" && /^https?:\/\/[A-Za-z0-9.\-[\]:]+$/.test(campi.centro) ? { centro: campi.centro } : {}),
         ...(typeof campi.avvioConWindows === "boolean" ? { avvioConWindows: campi.avvioConWindows } : {}),
+        ...(leggiStatoAmministratore(campi.amministratore) === undefined ? {} : { amministratore: leggiStatoAmministratore(campi.amministratore) as StatoAmministratore }),
         ...(Array.isArray(campi.offline) ? { offline: campi.offline.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 1000) } : {}),
         ...(typeof campi.chiaveVault === "string" && /^[A-Za-z0-9+/=]{20,200}$/.test(campi.chiaveVault) ? { chiaveVault: campi.chiaveVault } : {}),
         ...(leggiStatoChrome(campi.chrome) === undefined ? {} : { chrome: leggiStatoChrome(campi.chrome) as StatoChrome, browserDelPc: campi.browserDelPc === true }),
@@ -3152,6 +3167,18 @@ function leggiMessaggioNodo(testo: string): MessaggioNodo | undefined {
         idRichiesta,
         ...(typeof campi.attivo === "boolean" ? { attivo: campi.attivo } : {}),
         ...(typeof campi.riparte === "boolean" ? { riparte: campi.riparte } : {}),
+        ...(motivo === undefined ? {} : { motivo: motivo.slice(0, 2000) }),
+      };
+    }
+    case "amministratore-esito": {
+      const idRichiesta = campo("idRichiesta");
+      if (idRichiesta === undefined) return undefined;
+      const motivo = campo("motivo");
+      return {
+        tipo: "amministratore-esito",
+        idRichiesta,
+        ...(typeof campi.attivo === "boolean" ? { attivo: campi.attivo } : {}),
+        ...(campi.riparte === true ? { riparte: true } : {}),
         ...(motivo === undefined ? {} : { motivo: motivo.slice(0, 2000) }),
       };
     }

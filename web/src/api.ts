@@ -592,6 +592,11 @@ export async function impostaPonte(idAmbiente: string, porta: number | null): Pr
   await chiama("POST", `/api/ambienti/${encodeURIComponent(idAmbiente)}/ponte`, { porta });
 }
 
+/** Fa partire un nodo Windows come amministratore, o come utente normale (ADR 0067): sul PC Windows chiede conferma. */
+export async function impostaAmministratore(idAmbiente: string, attivo: boolean): Promise<{ attivo: boolean; riparte: boolean }> {
+  return (await chiama("POST", `/api/ambienti/${encodeURIComponent(idAmbiente)}/amministratore`, { attivo })) as { attivo: boolean; riparte: boolean };
+}
+
 export async function impostaAvvioConWindows(idAmbiente: string, attivo: boolean): Promise<{ attivo: boolean }> {
   return (await chiama("POST", `/api/ambienti/${encodeURIComponent(idAmbiente)}/avvio-con-windows`, { attivo })) as { attivo: boolean };
 }

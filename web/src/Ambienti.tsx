@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { chromeInParole } from "../../src/protocollo/browser-del-pc.ts";
 import type { DecisionePermesso } from "../../src/protocollo/eventi.ts";
 import type { Ambiente, RichiestaCollegamento, StatoAmbienti } from "../../src/protocollo/nodi.ts";
-import { aggiornaAmbiente, decidiRichiesta, impostaAvvioConWindows, impostaCartellaProgetti, impostaChromeDellAmbiente, impostaPonte, invitaAmbiente, rimuoviAmbiente, type InvitoAmbiente } from "./api.ts";
+import { aggiornaAmbiente, decidiRichiesta, impostaAmministratore, impostaAvvioConWindows, impostaCartellaProgetti, impostaChromeDellAmbiente, impostaPonte, invitaAmbiente, rimuoviAmbiente, type InvitoAmbiente } from "./api.ts";
 import { copia } from "./copia.ts";
 import { frammentoDi } from "./vista.ts";
 import { collegamentoAmbiente, sottotitoloAmbiente as sottotitolo, versioneAmbiente } from "./descrivi.ts";
@@ -187,6 +187,7 @@ function VistaAmbiente({
           <span className="tenue"> · il nodo e la sua icona partono a ogni accesso</span>
         </label>
       )}
+      {ambiente.attivo && ambiente.amministratore !== undefined && <AmministratoreDellAmbiente ambiente={ambiente} />}
       {ambiente.attivo && ambiente.avvioConWindows === undefined && eWindows(ambiente.sistema) && (
         <p className="tenue">Per scegliere da qui se parte con Windows, reinstalla il nodo con il comando di una riga.</p>
       )}
@@ -499,6 +500,94 @@ function ChromeDellAmbiente({ ambiente }: { ambiente: Ambiente }): ReactNode {
           Chrome per Claude
           <span className="tenue"> · i progetti lo accendono nella scheda della sessione, la Home lo usa per un lavoro; ogni azione la chiede a te</span>
         </label>
+      )}
+      {fatto !== undefined && (
+        <p className="tenue" role="status">
+          {fatto}
+        </p>
+      )}
+      {errore !== undefined && (
+        <p className="errore" role="alert">
+          {errore}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Come gira il nodo di un PC Windows, in parole. */
+export function amministratoreInParole(stato: { attivo: boolean; elevato: boolean }): string {
+  if (stato.elevato) return "Il nodo gira come amministratore: i comandi lì possono fermare servizi e cambiare le impostazioni di Windows.";
+  if (stato.attivo) return "Il nodo dovrebbe girare come amministratore ma non lo è ancora: riparte, oppure l'utente di Windows non è un amministratore.";
+  return "Il nodo gira come utente normale: i comandi lì non possono fermare servizi di sistema né cambiare le impostazioni del computer.";
+}
+
+/**
+ * La modalità amministratore di un nodo Windows (ADR 0067): spenta di solito; per accenderla serve una
+ * conferma qui, che dice che cosa comporta, e poi quella di Windows sul PC.
+ */
+function AmministratoreDellAmbiente({ ambiente }: { ambiente: Ambiente }): ReactNode {
+  const [inCorso, setInCorso] = useState(false);
+  const [daConfermare, setDaConfermare] = useState(false);
+  const [errore, setErrore] = useState<string>();
+  const [fatto, setFatto] = useState<string>();
+  const stato = ambiente.amministratore ?? { attivo: false, elevato: false };
+
+  async function cambia(attivo: boolean): Promise<void> {
+    setDaConfermare(false);
+    setInCorso(true);
+    setErrore(undefined);
+    setFatto(undefined);
+    try {
+      const esito = await impostaAmministratore(ambiente.id, attivo);
+      setFatto(
+        esito.riparte
+          ? `Fatto: il nodo riparte ${esito.attivo ? "come amministratore" : "come utente normale"}, e tra poco torna collegato.`
+          : `Il nodo gira già ${esito.attivo ? "come amministratore" : "come utente normale"}.`,
+      );
+    } catch (causa) {
+      setErrore(causa instanceof Error ? causa.message : "Non è cambiato.");
+    } finally {
+      setInCorso(false);
+    }
+  }
+
+  return (
+    <div className="amministratore-ambiente" data-parte="amministratore">
+      <label className="avvio-con-windows">
+        <input
+          type="checkbox"
+          checked={stato.attivo}
+          disabled={inCorso || daConfermare}
+          onChange={(evento) => (evento.target.checked ? setDaConfermare(true) : void cambia(false))}
+        />
+        Come amministratore
+      </label>
+      <div className="tenue">{amministratoreInParole(stato)}</div>
+      {daConfermare && (
+        <div className="conferma-sicurezza" role="alertdialog" aria-label="Far girare il nodo come amministratore">
+          <p>
+            Come amministratore il nodo, e con lui Claude, può fare <strong>tutto</strong> su «{ambiente.nome}»: fermare servizi, installare programmi, cambiare le
+            impostazioni e i file di sistema, anche per sbaglio. I modi dei permessi restano: in «Chiedi sempre» ogni comando aspetta il tuo sì, in «Senza permessi» no.
+          </p>
+          <p className="tenue">
+            Sul PC comparirà la richiesta di Windows (Controllo account utente): devi confermarla lì, entro tre minuti. Poi il nodo riparte come amministratore, anche a
+            ogni accesso, senza chiedere di nuovo. Lo spegni da qui quando vuoi.
+          </p>
+          <div className="pulsanti">
+            <button type="button" className="mini pericolo" onClick={() => void cambia(true)}>
+              Fallo girare come amministratore
+            </button>
+            <button type="button" className="mini discreto" onClick={() => setDaConfermare(false)}>
+              Annulla
+            </button>
+          </div>
+        </div>
+      )}
+      {inCorso && (
+        <p className="tenue" role="status">
+          Aspetto la conferma di Windows sul PC «{ambiente.nome}»…
+        </p>
       )}
       {fatto !== undefined && (
         <p className="tenue" role="status">
