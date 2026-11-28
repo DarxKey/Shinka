@@ -2280,10 +2280,11 @@ button.piccolo {
   white-space: nowrap;
 }
 
-.gruppo .descrizioni-azioni {
+.gruppo:not(.in-corso) > details > summary .etichetta {
+  flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-weight: 500;
+  white-space: normal;
 }
 
 .gruppo > details > summary .dettaglio {

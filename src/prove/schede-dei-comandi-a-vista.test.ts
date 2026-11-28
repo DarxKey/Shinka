@@ -17,7 +17,7 @@ const salta =
       ? "l'interfaccia non è costruita"
       : false;
 
-test("in Home e nei progetti le schede dei comandi mostrano le descrizioni anche nel gruppo chiuso", { skip: salta, timeout: 60_000 }, async (t) => {
+test("in Home e nei progetti le descrizioni dei comandi si leggono aprendo il gruppo", { skip: salta, timeout: 60_000 }, async (t) => {
   const banco = await allestisci(t, { cartellaWeb });
   const progetto = await banco.lavori.crea("Archivio", "centro", "Gestisce un archivio.");
   await finche(() => banco.conversazioniLocali.length === 1, "la conversazione del progetto parte");
@@ -61,7 +61,12 @@ test("in Home e nei progetti le schede dei comandi mostrano le descrizioni anche
     }
     const gruppo = pagina.locator(".riga.gruppo > details");
     const riepilogo = gruppo.locator(":scope > summary");
-    await riepilogo.getByText("Conta le righe · Controlla la cartella", { exact: true }).waitFor();
+    const titolo = dove === "home" ? "3 azioni: Comando ×3" : "3 azioni: Comando ×2, Comando nella cartella collegata";
+    const etichetta = riepilogo.getByText(titolo, { exact: true });
+    await etichetta.waitFor();
+    assert.ok(await etichetta.evaluate((elemento) => elemento.scrollWidth <= elemento.clientWidth));
+    assert.equal(await riepilogo.locator(".stato").textContent(), "1 non riuscita");
+    assert.doesNotMatch(await riepilogo.textContent() ?? "", /Conta le righe|Controlla la cartella/);
     assert.equal(await gruppo.getAttribute("open"), null);
     assert.equal(await gruppo.locator(".riga.azione").count(), 0);
     const senzaDescrizione = pagina.locator(".riga.azione summary").filter({ hasText: "pwd" });
@@ -92,7 +97,8 @@ test("in Home e nei progetti le schede dei comandi mostrano le descrizioni anche
     assert.equal(await seconda.locator(".corpo pre").last().textContent(), "Cartella assente");
 
     await riepilogo.click();
-    await riepilogo.getByText("Conta le righe · Controlla la cartella", { exact: true }).waitFor();
+    await prima.waitFor({ state: "detached" });
+    assert.equal(await riepilogo.locator(".etichetta").textContent(), titolo);
     assert.equal(await gruppo.getAttribute("open"), null);
   }
 });

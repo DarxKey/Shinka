@@ -542,25 +542,13 @@ function VistaGruppo({ gruppo }: { gruppo: Gruppo }): ReactNode {
   const dettagliata = useAspetto().vista === "dettagliata";
   const [aperto, setAperto] = useState(dettagliata);
   useEffect(() => setAperto(dettagliata), [dettagliata]);
-  const descrizioni = aperto ? "" : gruppo.azioni
-    .map((azione) => datiDelComando(azione.strumento, azione.ingresso)?.descrizione)
-    .filter(Boolean)
-    .join(" · ");
   return (
     <div className={`riga gruppo ${esito.classe}`}>
       <details open={aperto} onToggle={(evento) => setAperto(evento.currentTarget.open)}>
         <summary>
-          {descrizioni === "" ? (
-            <>
-              <span className="etichetta">{inCorso ? etichettaDi(ultima.strumento) : riassuntoDi(gruppo.azioni)}</span>
-              {inCorso && <code className="dettaglio">{dettaglioDi(ultima.strumento, ultima.ingresso)}</code>}
-            </>
-          ) : (
-            <span className="descrizioni-azioni">{descrizioni}</span>
-          )}
-          <span className="stato">
-            {inCorso || descrizioni !== "" ? `${gruppo.azioni.length} azioni, ${esito.testo}` : esito.testo}
-          </span>
+          <span className="etichetta">{inCorso ? etichettaDi(ultima.strumento) : riassuntoDi(gruppo.azioni)}</span>
+          {inCorso && <code className="dettaglio">{dettaglioDi(ultima.strumento, ultima.ingresso)}</code>}
+          <span className="stato">{inCorso ? `${gruppo.azioni.length} azioni, ${esito.testo}` : esito.testo}</span>
         </summary>
         {/* Le azioni del gruppo entrano nella pagina solo quando lo si apre: in una conversazione lunga sono migliaia. */}
         {aperto && (
