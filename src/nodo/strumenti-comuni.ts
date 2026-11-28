@@ -57,6 +57,9 @@ function perHarness(esito: EsitoStrumento): Risposta {
 
 const RIFERIMENTO = "Il riferimento dell'elemento, quello tra parentesi quadre nel testo della pagina: per esempio e12.";
 
+export const DESCRIZIONE_DEL_COMANDO = z.string().max(300).optional()
+  .describe("Una breve descrizione di ciò che fa il comando, mostrata al proprietario nella chat.");
+
 const VOCE = z.string().min(1).max(20).describe("L'identificativo della voce, quello tra parentesi quadre nella memoria.");
 const NOME_SKILL = z
   .string()
@@ -231,6 +234,7 @@ export function definizioniComuni(chiama: ChiamaStrumento) {
           .max(260)
           .describe("L'host, scritto come compare in elenca_credenziali: nome o indirizzo, con la porta dopo i due punti."),
         comando: z.string().min(1).max(COMANDO_SU_HOST_MASSIMO).describe("Il comando, scritto per la shell di quell'host."),
+        descrizione: DESCRIZIONE_DEL_COMANDO,
         secondi: z
           .number()
           .int()
@@ -502,6 +506,7 @@ function definizioniCollegate(chiama: ChiamaStrumento) {
       {
         ambiente,
         comando: z.string().min(1).max(20_000).describe("Il comando, scritto per la shell di quell'ambiente."),
+        descrizione: DESCRIZIONE_DEL_COMANDO,
         secondi: z.number().int().min(1).max(600).optional().describe("Dopo quanti secondi fermare il comando. Se manca, 120."),
       },
       async (argomenti) => esegui("esegui_nella_collegata", argomenti),

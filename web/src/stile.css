@@ -959,6 +959,14 @@ li.con-immagine {
   font-weight: 500;
 }
 
+.azione .descrizione-azione {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .azione .dettaglio {
   flex: 1;
   min-width: 0;
@@ -1009,6 +1017,10 @@ li.con-immagine {
   border-radius: 8px;
   background: var(--codice);
   white-space: pre-wrap;
+}
+
+.azione pre.testo-del-comando {
+  overflow-wrap: anywhere;
 }
 
 .permesso {
@@ -2266,6 +2278,12 @@ button.piccolo {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.gruppo .descrizioni-azioni {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
 }
 
 .gruppo > details > summary .dettaglio {

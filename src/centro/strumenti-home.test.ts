@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { cartellaDellArgomento } from "../protocollo/azioni.ts";
 import type { EventoArchiviato } from "../protocollo/eventi.ts";
+import { StrumentiPerCodex } from "../nodo/codex/strumenti.ts";
+import { creaStrumentiDiProgetto } from "../nodo/strumenti-comuni.ts";
 import { allestisci, avviaNodoAccettato, finche, ID_NODO, type Banco } from "../prove/banco.ts";
-import { azioniDellaHome, consensoDellaHome, trovaPerNome, type RispostaStrumento } from "./strumenti-home.ts";
+import { azioniDellaHome, consensoDellaHome, creaStrumentiHome, trovaPerNome, type RispostaStrumento } from "./strumenti-home.ts";
 
 const BRIEF = "Un cubo che salta gli ostacoli, in 3D, con la barra spaziatrice.";
 
@@ -207,6 +209,40 @@ test("in un ambiente spento o sconosciuto non si agisce, e lo strumento dice per
   const spento = await azioni.scriviFile({ ambiente: "PC Windows", percorso: "x.txt", contenuto: "x" });
   assert.equal(spento.isError, true);
   assert.match(testo(spento), /L'ambiente "PC Windows" è spento/);
+});
+
+test("gli strumenti di esecuzione di Home e progetti accettano una descrizione facoltativa", async (t) => {
+  const { banco } = await conStrumenti(t);
+  await avviaNodoAccettato(t, banco);
+  const home = creaStrumentiHome({
+    ambienti: banco.ambienti,
+    lavori: banco.lavori,
+    proposte: banco.proposte,
+    home: () => banco.casa,
+    agisci: banco.agisci,
+  });
+  const progetto = creaStrumentiDiProgetto(async () => ({ testo: "Comando ricevuto" }));
+  const strumenti = await StrumentiPerCodex.apri({ home, progetto });
+  t.after(() => strumenti.chiudi());
+
+  const remoto = await strumenti.esegui("home", "esegui_in_ambiente", {
+    ambiente: "PC Windows", comando: "echo prova", descrizione: "Stampa un saluto",
+  });
+  assert.equal(remoto.success, true);
+  assert.match(remoto.contentItems[0]?.type === "inputText" ? remoto.contentItems[0].text : "", /Codice di uscita: 0\nprova/);
+
+  for (const [strumento, destinazione] of [
+    ["esegui_nella_collegata", { ambiente: "PC Windows" }],
+    ["esegui_su_host", { credenziale: "lab", host: "lab.example" }],
+  ] as const) {
+    const schema = strumenti.spazi.find((spazio) => spazio.name === "progetto")?.tools.find((voce) => voce.name === strumento)?.inputSchema;
+    assert.ok(schema && typeof schema === "object" && "properties" in schema);
+    assert.ok(schema.properties && typeof schema.properties === "object" && "descrizione" in schema.properties);
+    for (const descrizione of [{}, { descrizione: "Stampa un saluto" }]) {
+      const esito = await strumenti.esegui("progetto", strumento, { ...destinazione, comando: "echo prova", ...descrizione });
+      assert.equal(esito.success, true);
+    }
+  }
 });
 
 test("leggere tra i file della Home non chiede consenso, scriverli solo con le modifiche libere", async (t) => {

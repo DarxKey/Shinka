@@ -27,7 +27,7 @@ import { IMPEGNI, type Impegno, type ModoPermessi } from "../protocollo/impostaz
 import type { Ambiente } from "../protocollo/nodi.ts";
 import type { VoceProgetto } from "../protocollo/progetti.ts";
 import { GRUPPO_STRUMENTI, type ChiamaStrumento } from "../protocollo/strumenti.ts";
-import { definizioniApplicazione, definizioniComuni } from "../nodo/strumenti-comuni.ts";
+import { definizioniApplicazione, definizioniComuni, DESCRIZIONE_DEL_COMANDO } from "../nodo/strumenti-comuni.ts";
 import type { RegistroAmbienti } from "./ambienti.ts";
 import { inPocheRighe, type Estensioni, type RichiestaEstensione } from "./estensioni.ts";
 import { eSkillDiShinka } from "../nodo/profili.ts";
@@ -857,6 +857,7 @@ function definizioniHome(opzioni: OpzioniStrumentiHome) {
         {
           ambiente: AMBIENTE,
           comando: z.string().min(1).max(20_000).describe("Il comando, scritto per la shell di quell'ambiente."),
+          descrizione: DESCRIZIONE_DEL_COMANDO,
           secondi: z
             .number()
             .int()

@@ -12,7 +12,7 @@ import type { DecisionePermesso } from "../../src/protocollo/eventi.ts";
 import { decidiApprovazione, decidiPermesso, inviaMessaggio, leggiAzione } from "./api.ts";
 import { useApriAnteprima, useApriModifiche, useBaseDellaChat, useModifiche, useSolaLettura } from "./ContestoChat.ts";
 import { ModificaMessaggio } from "./Modifica.tsx";
-import { anteprimaProposta, comandoSuHost, dettaglioDi, etichettaDi, oraInBreve } from "./descrivi.ts";
+import { anteprimaProposta, comandoSuHost, datiDelComando, dettaglioDi, etichettaDi, oraInBreve } from "./descrivi.ts";
 import { SchedaDomande } from "./Domande.tsx";
 import { SchedaElaborato } from "./Elaborati.tsx";
 import { SchedaEstensione } from "./Estensioni.tsx";
@@ -531,7 +531,7 @@ function statoDi(azione: Azione): { classe: string; testo: string } {
   return { classe: "riuscita", testo: "fatta" };
 }
 
-/** Più azioni di seguito in una riga sola: aperta, mostra ciascuna con il suo dettaglio. */
+/** Più azioni di seguito in un gruppo: aperto, mostra ciascuna con il suo dettaglio. */
 function VistaGruppo({ gruppo }: { gruppo: Gruppo }): ReactNode {
   const esito = esitoDi(gruppo.azioni);
   const ultima = gruppo.azioni.at(-1);
@@ -542,13 +542,25 @@ function VistaGruppo({ gruppo }: { gruppo: Gruppo }): ReactNode {
   const dettagliata = useAspetto().vista === "dettagliata";
   const [aperto, setAperto] = useState(dettagliata);
   useEffect(() => setAperto(dettagliata), [dettagliata]);
+  const descrizioni = aperto ? "" : gruppo.azioni
+    .map((azione) => datiDelComando(azione.strumento, azione.ingresso)?.descrizione)
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className={`riga gruppo ${esito.classe}`}>
       <details open={aperto} onToggle={(evento) => setAperto(evento.currentTarget.open)}>
         <summary>
-          <span className="etichetta">{inCorso ? etichettaDi(ultima.strumento) : riassuntoDi(gruppo.azioni)}</span>
-          {inCorso && <code className="dettaglio">{dettaglioDi(ultima.strumento, ultima.ingresso)}</code>}
-          <span className="stato">{inCorso ? `${gruppo.azioni.length} azioni, in corso` : esito.testo}</span>
+          {descrizioni === "" ? (
+            <>
+              <span className="etichetta">{inCorso ? etichettaDi(ultima.strumento) : riassuntoDi(gruppo.azioni)}</span>
+              {inCorso && <code className="dettaglio">{dettaglioDi(ultima.strumento, ultima.ingresso)}</code>}
+            </>
+          ) : (
+            <span className="descrizioni-azioni">{descrizioni}</span>
+          )}
+          <span className="stato">
+            {inCorso || descrizioni !== "" ? `${gruppo.azioni.length} azioni, ${esito.testo}` : esito.testo}
+          </span>
         </summary>
         {/* Le azioni del gruppo entrano nella pagina solo quando lo si apre: in una conversazione lunga sono migliaia. */}
         {aperto && (
@@ -582,13 +594,29 @@ function DettaglioAzione({ azione }: { azione: Azione }): ReactNode {
   }, [base, azione.chiave, daChiedere]);
   const ingresso = intera?.ingresso ?? azione.ingresso;
   const esito = intera?.esito ?? azione.esito;
+  const comando = datiDelComando(azione.strumento, ingresso);
+  let richiesta = ingresso;
+  if (comando !== undefined) {
+    const { [comando.campo]: _comando, ...altriCampi } = comando.campi;
+    richiesta = Object.keys(altriCampi).length === 0 ? undefined : altriCampi;
+  }
   return (
     <div className="corpo">
       {daChiedere && intera === undefined && (
         <p className="tenue">{errore === undefined ? "Carico il dettaglio intero…" : `Qui sotto solo un riassunto: ${errore}`}</p>
       )}
-      <div className="titolino">Richiesta</div>
-      <pre>{JSON.stringify(ingresso, null, 2)}</pre>
+      {comando !== undefined && (
+        <>
+          <div className="titolino">Comando</div>
+          <pre className="testo-del-comando">{comando.comando}</pre>
+        </>
+      )}
+      {richiesta !== undefined && (
+        <>
+          <div className="titolino">Richiesta</div>
+          <pre>{JSON.stringify(richiesta, null, 2)}</pre>
+        </>
+      )}
       {esito !== undefined && esito !== "" && (
         <>
           <div className="titolino">Esito</div>
@@ -601,8 +629,10 @@ function DettaglioAzione({ azione }: { azione: Azione }): ReactNode {
 
 function VistaAzione({ azione, senzaImmagini }: { azione: Azione; senzaImmagini?: boolean }): ReactNode {
   const stato = statoDi(azione);
-  const dettaglio = dettaglioDi(azione.strumento, azione.ingresso);
+  const descrizione = datiDelComando(azione.strumento, azione.ingresso)?.descrizione ?? "";
+  const etichetta = etichettaDi(azione.strumento);
   const inAttesa = azione.permesso?.stato === "in-attesa";
+  const dettaglio = descrizione === "" || inAttesa ? dettaglioDi(azione.strumento, azione.ingresso) : "";
   const apriAnteprima = useApriAnteprima();
   const proposta = apriAnteprima === undefined ? undefined : anteprimaProposta(azione);
   const dettagliata = useAspetto().vista === "dettagliata";
@@ -616,8 +646,12 @@ function VistaAzione({ azione, senzaImmagini }: { azione: Azione; senzaImmagini?
       {piano && <TestoDelPiano ingresso={azione.ingresso} />}
       <details open={aperta} onToggle={(evento) => setAperta(evento.currentTarget.open)}>
         <summary>
-          <span className="etichetta">{etichettaDi(azione.strumento)}</span>
-          {dettaglio !== "" && <code className="dettaglio">{dettaglio}</code>}
+          {descrizione === "" ? (
+            <span className="etichetta">{etichetta}</span>
+          ) : (
+            <span className="etichetta descrizione-azione" title={descrizione}>{descrizione}</span>
+          )}
+          {descrizione === "" && dettaglio !== "" && <code className="dettaglio">{dettaglio}</code>}
           <span className="stato">{stato.testo}</span>
         </summary>
         {/* Il dettaglio entra nella pagina solo quando lo si apre. */}
@@ -629,7 +663,7 @@ function VistaAzione({ azione, senzaImmagini }: { azione: Azione; senzaImmagini?
           idPermesso={azione.permesso.id}
           motivo={azione.permesso.motivo}
           regola={azione.permesso.regola}
-          comando={comandoSuHost(azione.strumento, azione.ingresso)}
+          comando={descrizione === "" ? comandoSuHost(azione.strumento, azione.ingresso) : dettaglio}
         />
       )}
       {proposta !== undefined && apriAnteprima !== undefined && (
@@ -656,7 +690,7 @@ function RichiestaPermesso({
   motivo: string | undefined;
   /** Ciò che «Approva sempre» salva nelle impostazioni del progetto; senza, il pulsante non c'è. */
   regola?: string | undefined;
-  /** Il comando per un host, per intero: il consenso vale per quello, e la riga in alto lo tronca. */
+  /** Il comando da mostrare per intero quando la riga lo tronca o mostra la descrizione. */
   comando: string | undefined;
 }): ReactNode {
   const base = useBaseDellaChat();

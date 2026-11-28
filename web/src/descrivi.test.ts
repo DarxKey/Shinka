@@ -4,6 +4,7 @@ import {
   pesoInBreve,
   cartellaPrevista,
   comandoSuHost,
+  datiDelComando,
   dettaglioDi,
   etichettaDi,
   filtraArgomenti,
@@ -16,6 +17,23 @@ import {
   versioneAmbiente,
   collegamentoAmbiente,
 } from "./descrivi.ts";
+
+test("le descrizioni dei comandi si leggono dagli argomenti dello strumento", () => {
+  for (const strumento of ["Bash", "PowerShell"]) {
+    const ingresso = { command: "echo prova\necho fine", description: "  Stampa due righe  " };
+    assert.deepEqual(datiDelComando(strumento, ingresso), {
+      campo: "command", comando: ingresso.command, descrizione: "Stampa due righe", campi: ingresso,
+    });
+  }
+  for (const nome of ["esegui_in_ambiente", "esegui_nella_collegata", "esegui_su_host"]) {
+    const strumento = `mcp__shinka__${nome}`;
+    assert.equal(datiDelComando(strumento, { comando: "ls", descrizione: "Elenca i file" })?.descrizione, "Elenca i file");
+    assert.equal(datiDelComando(strumento, { comando: "ls", descrizione: " \t " })?.descrizione, "");
+    assert.equal(datiDelComando(strumento, { comando: "ls" })?.descrizione, "");
+  }
+  assert.equal(datiDelComando("Read", { command: "ls", description: "Elenca i file" }), undefined);
+  assert.equal(datiDelComando("Bash", undefined), undefined);
+});
 
 test("la cartella prevista è scritta come la scrive il suo ambiente", () => {
   assert.equal(cartellaPrevista("/home/node/progetti", "videogioco"), "/home/node/progetti/videogioco");

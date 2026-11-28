@@ -8,6 +8,28 @@ import { STRUMENTO_ANTEPRIMA } from "../../src/protocollo/azioni-in-parole.ts";
 
 export { comandoSuHost, dettaglioDi, etichettaDi, STRUMENTO_ANTEPRIMA } from "../../src/protocollo/azioni-in-parole.ts";
 
+const CAMPI_DEI_COMANDI = new Map<string, "command" | "comando">([
+  ["Bash", "command"],
+  ["PowerShell", "command"],
+  ["mcp__shinka__esegui_in_ambiente", "comando"],
+  ["mcp__shinka__esegui_nella_collegata", "comando"],
+  ["mcp__shinka__esegui_su_host", "comando"],
+]);
+
+/** Il comando e la sua descrizione, se lo strumento esegue nella shell. */
+export function datiDelComando(
+  strumento: string,
+  ingresso: unknown,
+): { campo: "command" | "comando"; comando: string; descrizione: string; campi: Record<string, unknown> } | undefined {
+  const campo = CAMPI_DEI_COMANDI.get(strumento);
+  if (campo === undefined || typeof ingresso !== "object" || ingresso === null) return undefined;
+  const campi = ingresso as Record<string, unknown>;
+  const comando = campi[campo];
+  if (typeof comando !== "string") return undefined;
+  const descrizione = campo === "command" ? campi.description : campi.descrizione;
+  return { campo, comando, descrizione: typeof descrizione === "string" ? descrizione.trim() : "", campi };
+}
+
 /** La porta e la pagina che Claude ha proposto di guardare, se la proposta è riuscita. */
 export function anteprimaProposta(azione: {
   strumento: string;
