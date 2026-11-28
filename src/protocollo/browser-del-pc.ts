@@ -16,12 +16,16 @@ export interface StatoChrome {
   estensione: boolean;
   /** Il collegamento dell'estensione con Claude Code è registrato (lo scrive Claude Code al primo uso). */
   collegamento: boolean;
+  /** Il nodo applica i limiti della lettura di Reddit. Assente nei nodi di prima. */
+  letturaReddit?: true;
 }
 
 export function leggiStatoChrome(valore: unknown): StatoChrome | undefined {
   if (typeof valore !== "object" || valore === null) return undefined;
-  const { chrome, estensione, collegamento } = valore as Record<string, unknown>;
-  return typeof chrome === "boolean" && typeof estensione === "boolean" && typeof collegamento === "boolean" ? { chrome, estensione, collegamento } : undefined;
+  const { chrome, estensione, collegamento, letturaReddit } = valore as Record<string, unknown>;
+  return typeof chrome === "boolean" && typeof estensione === "boolean" && typeof collegamento === "boolean"
+    ? { chrome, estensione, collegamento, ...(letturaReddit === true ? { letturaReddit: true } : {}) }
+    : undefined;
 }
 
 /** In parole, per la pagina Ambienti e per la Home. */

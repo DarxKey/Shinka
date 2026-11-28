@@ -22,8 +22,8 @@ test("su Windows si guardano Chrome, l'estensione in un profilo e il collegament
     [join("C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"), join(datiUtente, "Profile 2", "Extensions", ESTENSIONE_CLAUDE_IN_CHROME)],
     ["HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.anthropic.claude_browser_extension"],
   );
-  assert.deepEqual(await rilevaChrome(pieno), { chrome: true, estensione: true, collegamento: true });
-  assert.deepEqual(await rilevaChrome(dove("win32", [])), { chrome: false, estensione: false, collegamento: false });
+  assert.deepEqual(await rilevaChrome(pieno), { chrome: true, estensione: true, collegamento: true, letturaReddit: true });
+  assert.deepEqual(await rilevaChrome(dove("win32", [])), { chrome: false, estensione: false, collegamento: false, letturaReddit: true });
 });
 
 test("su macOS anche; su Linux il browser del PC non c'è", async () => {
@@ -32,6 +32,7 @@ test("su macOS anche; su Linux il browser del PC non c'è", async () => {
     chrome: true,
     estensione: true,
     collegamento: false,
+    letturaReddit: true,
   });
   assert.equal(await rilevaChrome(dove("linux", [])), undefined);
 });

@@ -49,6 +49,7 @@ export async function rilevaChrome(dove: DoveGuardare = doveVero): Promise<Stato
     const locale = dove.ambiente.LOCALAPPDATA ?? join(dove.casa, "AppData", "Local");
     const programmi = [dove.ambiente.ProgramFiles, dove.ambiente["ProgramFiles(x86)"], locale].filter((una): una is string => una !== undefined);
     return {
+      letturaReddit: true,
       chrome: programmi.some((cartella) => dove.esiste(join(cartella, "Google", "Chrome", "Application", "chrome.exe"))),
       estensione: inUnProfilo(dove, join(locale, "Google", "Chrome", "User Data")),
       collegamento: await dove.chiave(`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_CLAUDE_IN_CHROME}`),
@@ -57,6 +58,7 @@ export async function rilevaChrome(dove: DoveGuardare = doveVero): Promise<Stato
   if (dove.piattaforma === "darwin") {
     const supporto = join(dove.casa, "Library", "Application Support", "Google", "Chrome");
     return {
+      letturaReddit: true,
       chrome: dove.esiste("/Applications/Google Chrome.app") || dove.esiste(join(dove.casa, "Applications", "Google Chrome.app")),
       estensione: inUnProfilo(dove, supporto),
       collegamento: dove.esiste(join(supporto, "NativeMessagingHosts", `${HOST_CLAUDE_IN_CHROME}.json`)),

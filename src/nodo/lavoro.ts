@@ -4,6 +4,7 @@
  */
 
 import { eNelBrowser } from "../protocollo/browser-del-pc.ts";
+import { ambitoLetturaReddit } from "../protocollo/reddit.ts";
 import { tmpdir } from "node:os";
 import { mkdirSync } from "node:fs";
 import type { EsitoAccessi, RichiestaAccessi } from "../protocollo/accessi.ts";
@@ -684,6 +685,7 @@ export class LavoroDelNodo {
     alIdSessione: (idSessione: string) => void,
     chiama: ChiamaStrumento,
   ): PortaConversazione {
+    const letturaReddit = ambitoLetturaReddit(idConversazione);
     const configurazione = configurazioneDiProgetto(cartella, idSessione, impostazioni, alEvento, alIdSessione, {
       chiama,
       ...(this.#contesto.cartellaSkill === undefined ? {} : { cartellaSkill: this.#contesto.cartellaSkill }),
@@ -693,6 +695,7 @@ export class LavoroDelNodo {
       ...(this.#contesto.browserDelPc === true ? { browserDelPc: true } : {}),
       ...(eIncarico(idConversazione) ? { incarico: true } : {}),
       ...(eNelBrowser(idConversazione) ? { nelBrowser: true } : {}),
+      ...(letturaReddit === undefined ? {} : { letturaReddit }),
       ...(this.#estensioni === undefined
         ? {}
         : { modelliLocali: scelte === undefined ? this.#estensioni.modelliLocali : soloIModelliScelti(this.#estensioni.modelliLocali, () => scelte) }),
