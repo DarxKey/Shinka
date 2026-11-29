@@ -6,6 +6,7 @@
  * decide ed esegue.
  */
 
+import type { LettoriReddit } from "./lettori-reddit.ts";
 import type { CredenzialiNegliAmbienti } from "./credenziali-negli-ambienti.ts";
 import { GRUPPO_SKILL } from "../protocollo/skill.ts";
 import { eIncarico, progettoDellaConversazione } from "../protocollo/incarichi.ts";
@@ -94,6 +95,7 @@ export class StrumentiComuni {
   readonly #collegate: StrumentiCollegate | undefined;
   readonly #affidaIncarico: AffidaIncarico | undefined;
   readonly #negliAmbienti: Pick<CredenzialiNegliAmbienti, "esegui"> | undefined;
+  readonly #reddit: Pick<LettoriReddit, "leggi"> | undefined;
 
   constructor(
     memoria: Memoria,
@@ -116,7 +118,10 @@ export class StrumentiComuni {
     affidaIncarico?: AffidaIncarico,
     /** Come un comando passa dal nodo di un ambiente che ha la credenziale, se il gateway non raggiunge l'host (ADR 0062). */
     negliAmbienti?: Pick<CredenzialiNegliAmbienti, "esegui">,
+    /** Come si legge un thread Reddit nel Chrome a parte di un PC (ADR 0069). */
+    reddit?: Pick<LettoriReddit, "leggi">,
   ) {
+    this.#reddit = reddit;
     this.#negliAmbienti = negliAmbienti;
     this.#affidaIncarico = affidaIncarico;
     this.#collegate = collegate;
@@ -268,6 +273,12 @@ export class StrumentiComuni {
           if (this.#collegate === undefined) return fallito("In questa installazione di Shinka le cartelle collegate non ci sono.");
           const campi = typeof argomenti === "object" && argomenti !== null ? (argomenti as Record<string, unknown>) : {};
           return await this.#collegate(chi.chiave, nome, campi);
+        }
+        case "leggi_reddit": {
+          if (this.#reddit === undefined) return fallito("In questa installazione di Shinka la lettura di Reddit non c'è.");
+          const indirizzo = testo(argomenti, "indirizzo");
+          if (indirizzo === undefined) return fallito("Manca il link al thread Reddit.");
+          return await this.#reddit.leggi(indirizzo, vero(argomenti, "commenti"), testo(argomenti, "ambiente"));
         }
         case "affida_incarico": {
           if (this.#affidaIncarico === undefined) return fallito("In questa installazione di Shinka gli incarichi non ci sono.");

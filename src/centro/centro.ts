@@ -14,6 +14,7 @@ import type { StatoEstensioniDelProgetto } from "../protocollo/progetti.ts";
 import { tipoInParole } from "../protocollo/estensioni.ts";
 import { AvvioConWindows } from "./avvio-con-windows.ts";
 import { AmministratoreNegliAmbienti } from "./amministratore.ts";
+import { leggiEsitoReddit } from "../protocollo/reddit.ts";
 import { CartellaDeiProgetti } from "./cartella-progetti.ts";
 import { ChromeNegliAmbienti } from "./chrome-negli-ambienti.ts";
 import type { PrimoAvvio } from "./primo-avvio.ts";
@@ -2992,6 +2993,9 @@ function leggiMessaggioNodo(testo: string): MessaggioNodo | undefined {
         ...(typeof campi.centro === "string" && /^https?:\/\/[A-Za-z0-9.\-[\]:]+$/.test(campi.centro) ? { centro: campi.centro } : {}),
         ...(typeof campi.avvioConWindows === "boolean" ? { avvioConWindows: campi.avvioConWindows } : {}),
         ...(leggiStatoAmministratore(campi.amministratore) === undefined ? {} : { amministratore: leggiStatoAmministratore(campi.amministratore) as StatoAmministratore }),
+        ...(typeof campi.lettoreReddit === "object" && campi.lettoreReddit !== null
+          ? { lettoreReddit: { preparato: (campi.lettoreReddit as Record<string, unknown>).preparato === true } }
+          : {}),
         ...(Array.isArray(campi.offline) ? { offline: campi.offline.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 1000) } : {}),
         ...(typeof campi.chiaveVault === "string" && /^[A-Za-z0-9+/=]{20,200}$/.test(campi.chiaveVault) ? { chiaveVault: campi.chiaveVault } : {}),
         ...(leggiStatoChrome(campi.chrome) === undefined ? {} : { chrome: leggiStatoChrome(campi.chrome) as StatoChrome, browserDelPc: campi.browserDelPc === true }),
@@ -3169,6 +3173,11 @@ function leggiMessaggioNodo(testo: string): MessaggioNodo | undefined {
         ...(typeof campi.riparte === "boolean" ? { riparte: campi.riparte } : {}),
         ...(motivo === undefined ? {} : { motivo: motivo.slice(0, 2000) }),
       };
+    }
+    case "leggi-reddit-esito": {
+      const idRichiesta = campo("idRichiesta");
+      const esito = leggiEsitoReddit(campi.esito);
+      return idRichiesta === undefined || esito === undefined ? undefined : { tipo: "leggi-reddit-esito", idRichiesta, esito };
     }
     case "amministratore-esito": {
       const idRichiesta = campo("idRichiesta");

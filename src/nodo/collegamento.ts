@@ -99,6 +99,8 @@ export interface ConfigurazioneCollegamento {
   avvioConWindows?(): boolean | undefined;
   /** Su Windows: la modalità amministratore (ADR 0067), chiesta quando si presenta; nulla dove non vale. */
   amministratore?(): StatoAmministratore | undefined;
+  /** Il lettore di Reddit (ADR 0069), chiesto quando si presenta; nulla dove non c'è. */
+  lettoreReddit?(): { preparato: boolean } | undefined;
   /** I progetti con lavoro fatto offline da consegnare (ADR 0056). */
   offline?(): string[];
   /** La chiave pubblica con cui il nodo riceve le credenziali del vault (ADR 0062). */
@@ -250,6 +252,7 @@ export class CollegamentoAlCentro {
       const fallito = this.#cfg.aggiornamentoFallito?.();
       const avvioConWindows = this.#cfg.avvioConWindows?.();
       const amministratore = this.#cfg.amministratore?.();
+      const lettoreReddit = this.#cfg.lettoreReddit?.();
       const offline = this.#cfg.offline?.() ?? [];
       const chrome = this.#cfg.chrome?.();
       this.#manda({
@@ -268,6 +271,7 @@ export class CollegamentoAlCentro {
         centro: this.#cfg.centro,
         ...(avvioConWindows === undefined ? {} : { avvioConWindows }),
         ...(amministratore === undefined ? {} : { amministratore }),
+        ...(lettoreReddit === undefined ? {} : { lettoreReddit }),
         ...(offline.length === 0 ? {} : { offline }),
         ...(this.#cfg.chiaveVault === undefined ? {} : { chiaveVault: this.#cfg.chiaveVault }),
         ...(chrome?.stato === undefined ? {} : { chrome: chrome.stato, browserDelPc: chrome.acceso }),
@@ -614,6 +618,12 @@ export function leggiComando(campi: Record<string, unknown>): ComandoPerNodo | u
       const porta = campi.porta;
       if (porta === null) return { tipo: "ponte", porta: null };
       return typeof porta === "number" && Number.isInteger(porta) && porta > 0 && porta < 65536 ? { tipo: "ponte", porta } : undefined;
+    }
+    case "leggi-reddit": {
+      const idRichiesta = testo("idRichiesta");
+      const url = testo("url");
+      if (idRichiesta === undefined || url === undefined || url.length > 2048 || typeof campi.commenti !== "boolean") return undefined;
+      return { tipo: "leggi-reddit", idRichiesta, url, commenti: campi.commenti };
     }
     case "amministratore": {
       const idRichiesta = testo("idRichiesta");

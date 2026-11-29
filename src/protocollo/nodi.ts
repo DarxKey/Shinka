@@ -3,6 +3,7 @@
  * vede degli ambienti. Sono dati semplici, serializzabili in JSON.
  */
 
+import type { EsitoLetturaReddit } from "./reddit.ts";
 import type { StatoChrome } from "./browser-del-pc.ts";
 import type { Sigillo } from "./sigillo.ts";
 import type { AzioneInAmbiente, EsitoAzione } from "./azioni.ts";
@@ -99,6 +100,8 @@ export type RiferitoDalNodo =
   | { tipo: "esito-su-host"; idRichiesta: string; esito: EsitoSuHost }
   /** Com'è andata la scelta di far partire il nodo a ogni accesso a Windows. */
   | { tipo: "avvio-con-windows-esito"; idRichiesta: string; attivo?: boolean; motivo?: string }
+  /** Com'è finita la lettura di un thread Reddit (ADR 0069). */
+  | { tipo: "leggi-reddit-esito"; idRichiesta: string; esito: EsitoLetturaReddit }
   /** Com'è finito il cambio della modalità amministratore (ADR 0067); con `riparte` il nodo sta ripartendo. */
   | { tipo: "amministratore-esito"; idRichiesta: string; attivo?: boolean; riparte?: boolean; motivo?: string }
   /** Il modello locale in rete chiesto dal centro risponde sulla sua porta, oppure perché no. */
@@ -149,6 +152,8 @@ export type MessaggioNodo =
       avvioConWindows?: boolean;
       /** Su Windows, con l'icona: se il proprietario lo fa partire come amministratore, e se adesso lo è (ADR 0067). */
       amministratore?: StatoAmministratore;
+      /** Sa leggere Reddit con il suo Chrome a parte (ADR 0069); `preparato` se il profilo c'è già. */
+      lettoreReddit?: { preparato: boolean };
       /** I progetti con lavoro fatto offline da consegnare (ADR 0056): finché non arriva, il centro non vi scrive. */
       offline?: string[];
       /**
@@ -170,6 +175,8 @@ export type ComandoPerNodo =
   | { tipo: "termina-processo"; idRichiesta: string; pid: number }
   /** Su Windows: fa partire il nodo, con la sua icona, a ogni accesso, oppure smette. */
   | { tipo: "avvio-con-windows"; idRichiesta: string; attivo: boolean }
+  /** Leggere un thread Reddit nel Chrome a parte di questo PC (ADR 0069). */
+  | { tipo: "leggi-reddit"; idRichiesta: string; url: string; commenti: boolean }
   /** Far partire il nodo come amministratore, oppure no (ADR 0067): sul PC Windows chiede di confermarlo. */
   | { tipo: "amministratore"; idRichiesta: string; attivo: boolean }
   /**
@@ -358,6 +365,8 @@ export interface Ambiente {
   avvioConWindows?: boolean;
   /** Su Windows, per un nodo collegato che lo sa dire: la modalità amministratore (ADR 0067). */
   amministratore?: StatoAmministratore;
+  /** Per un nodo collegato che sa leggere Reddit (ADR 0069): se il suo Chrome a parte è già stato usato. */
+  lettoreReddit?: { preparato: boolean };
   /** Per un nodo collegato su Windows o macOS: che cosa c'è per guidare Chrome (ADR 0063). */
   chrome?: StatoChrome;
   /** Vero se il proprietario ha acceso Chrome per Claude in questo ambiente. */

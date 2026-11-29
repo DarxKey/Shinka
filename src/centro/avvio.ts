@@ -138,6 +138,7 @@ import { serviziVeri } from "./mappa.ts";
 import { TerminaliDeiProgetti } from "./terminali.ts";
 import { ImmaginiEsterne } from "./immagini-esterne.ts";
 import { NodiDaFuoriDelCentro, PortaDeiNodi } from "./porta-dei-nodi.ts";
+import { LettoriReddit } from "./lettori-reddit.ts";
 import { indirizzoDaFuori } from "../nodo/collegamento.ts";
 
 const dati = resolve(process.env.SHINKA_DATI ?? "dati");
@@ -341,6 +342,7 @@ const comuni = new StrumentiComuni(
   (chiave, nome, argomenti) => collegate.strumento(chiave, nome, argomenti),
   (idProgetto, argomenti) => lavori.affidaIncarico(idProgetto, argomenti),
   credenzialiNegliAmbienti,
+  new LettoriReddit(ambienti),
 );
 // Gli strumenti della conversazione di un incarico valgono per il suo progetto (ADR 0051).
 const strumentoDiProgetto = (idConversazione: string, nome: unknown, argomenti: unknown) =>

@@ -94,7 +94,7 @@ export interface OpzioniStrumentiHome {
   /** Telegram, chiesto nel momento in cui serve: nasce dopo gli strumenti. Senza, la Home non manda file lì. */
   telegram?: () => Pick<PonteTelegram, "inviaElaborato"> | undefined;
   /** I lavori nel Chrome dei PC (ADR 0063). Senza, la Home non li fa. */
-  lavoriNelBrowser?: Pick<LavoriNelBrowser, "esegui" | "leggiReddit">;
+  lavoriNelBrowser?: Pick<LavoriNelBrowser, "esegui">;
 }
 
 /**
@@ -194,7 +194,7 @@ export function azioniDellaHome(opzioni: OpzioniStrumentiHome) {
       ambiente.chrome === undefined
         ? ""
         : ambiente.browserDelPc === true && ambiente.chrome.estensione
-          ? `; Chrome con Claude in Chrome: acceso, lo usi con usa_chrome_del_pc${ambiente.chrome.letturaReddit === true ? "; lettura Reddit disponibile" : ""}`
+          ? "; Chrome con Claude in Chrome: acceso, lo usi con usa_chrome_del_pc"
           : ambiente.chrome.estensione
             ? "; Chrome con Claude in Chrome: c'è, ma il proprietario non l'ha acceso per Claude (lo fa dalla pagina Ambienti)"
             : "";
@@ -205,7 +205,9 @@ export function azioniDellaHome(opzioni: OpzioniStrumentiHome) {
         : ambiente.amministratore.elevato
           ? "; i comandi lì girano come amministratore (servizi, processi di sistema, impostazioni di Windows)"
           : "; i comandi lì girano come utente normale, senza diritti di amministratore: il proprietario li dà dalla pagina Ambienti";
-    return `- nome: "${ambiente.nome}"; sistema: ${ambiente.sistema}${offre}; ${comeAgire}${chrome}${amministratore}`;
+    // Il lettore di Reddit (ADR 0069): il Chrome a parte di questo PC.
+    const reddit = ambiente.lettoreReddit === undefined ? "" : ambiente.lettoreReddit.preparato ? "; legge Reddit con leggi_reddit" : "; può leggere Reddit con leggi_reddit (al primo uso il proprietario entra in Reddit lì)";
+    return `- nome: "${ambiente.nome}"; sistema: ${ambiente.sistema}${offre}; ${comeAgire}${chrome}${amministratore}${reddit}`;
   };
   const elencoAttivi = (): string => attivi().map(descriviAmbiente).join("\n");
 
@@ -1053,21 +1055,8 @@ function definizioniHome(opzioni: OpzioniStrumentiHome) {
         ? []
         : [
             tool(
-              "leggi_reddit_in_chrome",
-              "Legge un thread Reddit nel Chrome del proprietario, in sola lettura, con la sessione già aperta e con il modo dei permessi della Home. Usalo solo se il proprietario chiede Chrome o accetta di usarlo dopo che la lettura sul web è fallita. Prima fagli scegliere il PC se ce n'è più di uno e non lo ha indicato.",
-              {
-                indirizzo: z.string().min(1).max(2048).describe("Il link originale al thread Reddit, anche se è un link di condivisione."),
-                commenti: z.boolean().optional().describe("Vero quando il proprietario chiede di leggere anche i commenti."),
-                ambiente: z.string().min(1).max(200).optional().describe("Il nome esatto del PC scelto. Si può omettere se c'è un solo PC disponibile."),
-              },
-              async ({ indirizzo, commenti, ambiente }) => {
-                const esito = await opzioni.lavoriNelBrowser!.leggiReddit(indirizzo, commenti === true, ambiente, (evento) => opzioni.home().pubblica(evento));
-                return esito.errore === true ? nonRiuscito(esito.testo) : risposta(esito.testo);
-              },
-            ),
-            tool(
               "usa_chrome_del_pc",
-              "Fa un lavoro nel Chrome di un PC del proprietario, con l'estensione Claude in Chrome: aprire una pagina, cercare, leggere, cliccare, compilare. Per leggere un thread Reddit usa invece leggi_reddit_in_chrome. È il suo browser vero, con i siti in cui è già entrato. Lo svolge una conversazione a parte di Claude Code su quel PC, con il tuo modo dei permessi: in «Automatico» e «Senza permessi» le azioni nel browser partono senza chiedere, negli altri ognuna chiede il consenso del proprietario qui in chat. Alla fine ricevi il risultato. Vale negli ambienti che elenca_ambienti dice con Chrome acceso. Mai per pagare, confermare ordini, cambiare password o cancellare account, e mai per scrivere credenziali: se un sito chiede di entrare, ci entra il proprietario.",
+              "Fa un lavoro nel Chrome di un PC del proprietario, con l'estensione Claude in Chrome: aprire una pagina, cercare, leggere, cliccare, compilare. È il suo browser vero, con i siti in cui è già entrato. Lo svolge una conversazione a parte di Claude Code su quel PC, con il tuo modo dei permessi: in «Automatico» e «Senza permessi» le azioni nel browser partono senza chiedere, negli altri ognuna chiede il consenso del proprietario qui in chat. Alla fine ricevi il risultato. Vale negli ambienti che elenca_ambienti dice con Chrome acceso. Mai per pagare, confermare ordini, cambiare password o cancellare account, e mai per scrivere credenziali: se un sito chiede di entrare, ci entra il proprietario.",
               {
                 ambiente: z.string().min(1).max(200).describe("Il nome dell'ambiente, come in elenca_ambienti: per esempio PC ATES."),
                 compito: z.string().min(1).max(8000).describe("Che cosa fare nel browser e che cosa riferire, completo: chi lo svolge non vede questa conversazione."),

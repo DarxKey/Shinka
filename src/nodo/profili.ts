@@ -44,7 +44,6 @@ export interface ServiziDiShinka {
    * non è un progetto, non tiene uno stato e non ha gli strumenti di Shinka.
    */
   nelBrowser?: boolean;
-  letturaReddit?: ConfigurazioneConversazione["letturaReddit"];
 }
 
 /** Ciò che sa la conversazione con cui la Home fa un lavoro nel Chrome di questo ambiente (ADR 0063). */
@@ -263,13 +262,10 @@ export function configurazioneDiProgetto(
       ...(servizi.estensioni === undefined ? [] : [ISTRUZIONI_ESTENSIONI]),
       ...(servizi.browserDelPc === true ? [ISTRUZIONI_BROWSER_DEL_PC] : []),
     ]).join("\n\n"),
-    strumenti: servizi.letturaReddit === undefined ? "claude-code" : ["ToolSearch"],
-    ...(servizi.letturaReddit === undefined ? {} : { letturaReddit: servizi.letturaReddit }),
+    strumenti: "claude-code",
     // Memoria e skill sono compiti che Shinka dà a Claude: usarli non chiede consenso.
     // Un comando su un host con una credenziale del vault segue invece il modo dei permessi.
-    strumentiSenzaRichiesta: servizi.letturaReddit !== undefined
-      ? ["ToolSearch"]
-      : servizi.chiama === undefined || nelBrowser ? [] : STRUMENTI_COMUNI_SENZA_RICHIESTA.map(nomePerHarness),
+    strumentiSenzaRichiesta: servizi.chiama === undefined || nelBrowser ? [] : STRUMENTI_COMUNI_SENZA_RICHIESTA.map(nomePerHarness),
     ...(chiama === undefined || nelBrowser ? {} : { strumentiNostri: () => ({ [GRUPPO_STRUMENTI]: creaStrumentiDiProgetto(chiama, { installazione: diShinka, incarico }) }) }),
     ...(servizi.cartellaSkill === undefined ? {} : { cartellaSkill: servizi.cartellaSkill }),
     ...(servizi.estensioni === undefined ? {} : { estensioni: servizi.estensioni }),

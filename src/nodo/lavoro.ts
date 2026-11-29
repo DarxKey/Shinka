@@ -4,7 +4,7 @@
  */
 
 import { eNelBrowser } from "../protocollo/browser-del-pc.ts";
-import { ambitoLetturaReddit } from "../protocollo/reddit.ts";
+import type { EsitoLetturaReddit } from "../protocollo/reddit.ts";
 import { tmpdir } from "node:os";
 import { mkdirSync } from "node:fs";
 import type { EsitoAccessi, RichiestaAccessi } from "../protocollo/accessi.ts";
@@ -86,6 +86,8 @@ export interface ContestoLavoro {
   sceltaChrome?: { imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
   /** I processi accesi da Shinka qui: per terminarne uno bloccato. */
   processiDiShinka?: { termina(pid: number): Promise<{ riuscita: boolean; testo: string }> };
+  /** Il lettore di Reddit (ADR 0069). Senza, il nodo non legge Reddit. */
+  lettoreReddit?: { leggi(url: string, commenti: boolean): Promise<EsitoLetturaReddit> };
   /** Su Windows: la modalità amministratore (ADR 0067). Senza, il nodo non la sa cambiare. */
   amministratore?: { imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
   /** Su Windows: il collegamento che fa partire il nodo a ogni accesso. Senza, il nodo non lo sa cambiare. */
@@ -249,6 +251,19 @@ export class LavoroDelNodo {
               tipo: "ponte-esito",
               motivo: (errore as NodeJS.ErrnoException).code === "EADDRINUSE" ? `La porta ${porta} è già occupata su questa macchina: scegline un'altra.` : errore instanceof Error ? errore.message : String(errore),
             }),
+        );
+        return;
+      }
+      case "leggi-reddit": {
+        const { idRichiesta, url, commenti } = comando;
+        const lettore = this.#contesto.lettoreReddit;
+        if (lettore === undefined) {
+          this.#contesto.riferisci({ tipo: "leggi-reddit-esito", idRichiesta, esito: { esito: "guasto", motivo: "Questo ambiente non sa leggere Reddit: vale sui PC Windows con Chrome." } });
+          return;
+        }
+        void lettore.leggi(url, commenti).then(
+          (esito) => this.#contesto.riferisci({ tipo: "leggi-reddit-esito", idRichiesta, esito }),
+          (errore: unknown) => this.#contesto.riferisci({ tipo: "leggi-reddit-esito", idRichiesta, esito: { esito: "guasto", motivo: errore instanceof Error ? errore.message : String(errore) } }),
         );
         return;
       }
@@ -685,7 +700,6 @@ export class LavoroDelNodo {
     alIdSessione: (idSessione: string) => void,
     chiama: ChiamaStrumento,
   ): PortaConversazione {
-    const letturaReddit = ambitoLetturaReddit(idConversazione);
     const configurazione = configurazioneDiProgetto(cartella, idSessione, impostazioni, alEvento, alIdSessione, {
       chiama,
       ...(this.#contesto.cartellaSkill === undefined ? {} : { cartellaSkill: this.#contesto.cartellaSkill }),
@@ -695,7 +709,6 @@ export class LavoroDelNodo {
       ...(this.#contesto.browserDelPc === true ? { browserDelPc: true } : {}),
       ...(eIncarico(idConversazione) ? { incarico: true } : {}),
       ...(eNelBrowser(idConversazione) ? { nelBrowser: true } : {}),
-      ...(letturaReddit === undefined ? {} : { letturaReddit }),
       ...(this.#estensioni === undefined
         ? {}
         : { modelliLocali: scelte === undefined ? this.#estensioni.modelliLocali : soloIModelliScelti(this.#estensioni.modelliLocali, () => scelte) }),

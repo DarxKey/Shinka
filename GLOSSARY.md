@@ -246,6 +246,10 @@ _Avoid_: porta pubblica, port forwarding, DMZ
 La modalità di un nodo Windows che il proprietario sceglie per l'ambiente e conferma sul PC: il nodo, e i comandi che vi lancia Claude, girano con i diritti di amministratore, anche a ogni accesso.
 _Avoid_: elevato, admin mode, root
 
+**Lettore di Reddit**:
+Il Chrome a parte di un PC Windows, con un profilo suo in cui il proprietario è entrato in Reddit, che il nodo avvia ridotto a icona quando una conversazione legge un thread con `leggi_reddit`.
+_Avoid_: scraper, bot, crawler
+
 **Riquadro di cifre**:
 Un disegno nel testo di una risposta, scritto come blocco `riquadro`: un titolo e una riga per voce con la sua cifra, in verde ciò che entra e in rosso ciò che esce. Serve per bilanci, totali e conti.
 _Avoid_: card, KPI, widget

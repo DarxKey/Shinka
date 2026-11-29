@@ -31,6 +31,7 @@
 import { ProcessiDiShinka } from "./processi-di-shinka.ts";
 import { AvvioConWindows } from "./avvio-con-windows.ts";
 import { AmministratoreWindows } from "./amministratore-windows.ts";
+import { LettoreReddit } from "./lettore-reddit.ts";
 import { AccessiDeiMotori } from "./accessi.ts";
 import { CampionatoreRisorse } from "./risorse.ts";
 import { ETICHETTA_STACK } from "../protocollo/stack.ts";
@@ -144,6 +145,8 @@ try {
     const stato = await amministratore.leggi().catch(() => amministratore.stato());
     if (stato.attivo || stato.elevato) console.log(stato.elevato ? "Il nodo gira come amministratore." : "Il nodo dovrebbe girare come amministratore, ma non lo è: l'utente di Windows non ne ha i diritti?");
   }
+  // Il lettore di Reddit (ADR 0069): un Chrome a parte, avviato solo quando serve.
+  const lettoreReddit = LettoreReddit.diQuestaMacchina();
   const avvioConWindows = AvvioConWindows.diQuestaMacchina(amministratore === undefined ? undefined : () => amministratore.attivo);
   const lavoro = new LavoroDelNodo({
     radiceProgetti: impostazioni.progetti,
@@ -196,6 +199,7 @@ try {
     },
     ...(avvioConWindows === undefined ? {} : { avvioConWindows }),
     ...(amministratore === undefined ? {} : { amministratore }),
+    ...(lettoreReddit === undefined ? {} : { lettoreReddit }),
     // Il ponte per le macchine che non vedono il centro (ADR 0058): lo apre il centro, se il proprietario lo ha acceso.
     ponte: new Ponte({ centro: impostazioni.centro }),
     // Le estensioni che il centro accende qui: i plugin stanno tra i dati del nodo, e nella
@@ -301,6 +305,7 @@ try {
     offline: () => offline.daConsegnare(),
     ...(avvioConWindows === undefined ? {} : { avvioConWindows: () => avvioConWindows.attivo() }),
     ...(amministratore === undefined ? {} : { amministratore: () => amministratore.stato() }),
+    ...(lettoreReddit === undefined ? {} : { lettoreReddit: () => ({ preparato: lettoreReddit.preparato }) }),
     alCambio: (stato) => {
       // Senza il centro nessuno vedrebbe il lavoro: le conversazioni aperte si fermano.
       if (stato.stato === "scollegato" || stato.stato === "rifiutato" || stato.stato === "centro-non-riconosciuto" || stato.stato === "solo-cifrato") {

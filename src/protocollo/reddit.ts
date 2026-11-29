@@ -1,85 +1,144 @@
-/** Il link autorizzato per una lettura nel Browser del PC. */
-import { createHash } from "node:crypto";
-import { conversazioneNelBrowser } from "./browser-del-pc.ts";
+/**
+ * La lettura di Reddit (ADR 0069). Reddit non lascia leggere i thread senza un account a nessun
+ * programma: né agli strumenti web né al browser del gateway, e l'estensione Claude in Chrome lo
+ * rifiuta. Li legge un Chrome a parte sul PC del proprietario, con un profilo suo in cui il
+ * proprietario è entrato in Reddit una volta, guidato dal nodo: qui ciò che centro e nodo si dicono.
+ */
 
 const HOST_REDDIT = /^(?:(?:www|old|new|np|m)\.)?reddit\.com$/;
-const PERCORSO_THREAD = /^\/(?:r\/[\w]+\/|user\/[\w-]+\/)?comments\/([a-z0-9]+)(?:\/|$)/i;
-const PERCORSO_CONDIVISO = /^\/r\/[\w]+\/s\/[a-z0-9]+\/?$/i;
-const PREFISSO_LETTURA = conversazioneNelBrowser("reddit~");
+const PERCORSO_THREAD = /^\/(?:r\/\w+\/|user\/[\w-]+\/)?comments\/[a-z0-9]+(?:\/|$)/i;
+const PERCORSO_CONDIVISO = /^\/r\/\w+\/s\/[A-Za-z0-9]+\/?$/;
 
+/** Il link a un thread Reddit, anche di condivisione; nulla per tutto il resto. */
 export function linkReddit(testo: string): URL | undefined {
   try {
-    const url = new URL(testo);
-    if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
+    const url = new URL(testo.trim());
+    if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return undefined;
     if (url.hostname === "redd.it" && /^\/[a-z0-9]+\/?$/i.test(url.pathname)) return url;
     if (HOST_REDDIT.test(url.hostname) && (PERCORSO_THREAD.test(url.pathname) || PERCORSO_CONDIVISO.test(url.pathname))) return url;
   } catch {
-    // Non è un indirizzo assoluto.
+    // Non è un indirizzo.
   }
   return undefined;
 }
 
-export function improntaLinkReddit(url: URL): string {
-  return createHash("sha256").update(url.href).digest("hex");
+/** Vero se la pagina sta su Reddit: dove il lettore si ferma se un link lo porta altrove. */
+export function suReddit(indirizzo: string): boolean {
+  try {
+    const url = new URL(indirizzo);
+    return url.protocol === "https:" && (HOST_REDDIT.test(url.hostname) || url.hostname === "redd.it");
+  } catch {
+    return false;
+  }
 }
 
-/** Il nodo riconosce il lavoro e il link esatto senza mettere l'indirizzo nell'identificativo. */
-export function idLetturaReddit(id: string, url: URL, commenti: boolean): string {
-  return `${PREFISSO_LETTURA}${id}~${improntaLinkReddit(url)}~${Number(commenti)}`;
+export interface CommentoReddit {
+  autore: string;
+  /** 0 per una risposta al post, 1 per una risposta a quella, e così via. */
+  livello: number;
+  punti?: number;
+  testo: string;
 }
 
-export function ambitoLetturaReddit(id: string): { impronta: string; commenti: boolean } | undefined {
-  if (!id.startsWith(PREFISSO_LETTURA)) return undefined;
-  const ambito = /^[a-f0-9-]+~([a-f0-9]{64})~([01])$/.exec(id.slice(PREFISSO_LETTURA.length));
-  return ambito?.[1] === undefined ? undefined : { impronta: ambito[1], commenti: ambito[2] === "1" };
+export type EsitoLetturaReddit =
+  | {
+      esito: "letto";
+      /** Dove è arrivata la pagina: il thread, anche per un link di condivisione. */
+      url: string;
+      titolo: string;
+      comunita?: string;
+      autore?: string;
+      punti?: number;
+      /** Quanti commenti dice Reddit. */
+      numeroCommenti?: number;
+      corpo: string;
+      commenti: CommentoReddit[];
+      /** Vero se mancano commenti rispetto a quelli che dice Reddit, o se il testo è stato tagliato. */
+      parziale: boolean;
+    }
+  /** Reddit chiede di entrare o una verifica: la finestra è aperta sul PC, e tocca al proprietario. */
+  | { esito: "serve-il-proprietario"; motivo: string }
+  /** Il thread non si legge con quell'account: rimosso, comunità privata o bandita, inesistente. */
+  | { esito: "non-accessibile"; motivo: string }
+  /** Qualcosa non è andato: Chrome non parte, la pagina non carica. */
+  | { esito: "guasto"; motivo: string };
+
+/** Quanto può durare una lettura, con le risposte da aprire. */
+export const DURATA_LETTURA_REDDIT_MS = 120_000;
+
+const breve = (valore: unknown, massimo: number): string | undefined => (typeof valore === "string" ? valore.slice(0, massimo) : undefined);
+const numero = (valore: unknown): number | undefined => (typeof valore === "number" && Number.isFinite(valore) ? valore : undefined);
+
+/** Un esito come lo manda un nodo, controllato campo per campo. */
+export function leggiEsitoReddit(valore: unknown): EsitoLetturaReddit | undefined {
+  if (typeof valore !== "object" || valore === null) return undefined;
+  const campi = valore as Record<string, unknown>;
+  if (campi.esito === "serve-il-proprietario" || campi.esito === "non-accessibile" || campi.esito === "guasto") {
+    const motivo = breve(campi.motivo, 1000);
+    return motivo === undefined ? undefined : { esito: campi.esito, motivo };
+  }
+  if (campi.esito !== "letto") return undefined;
+  const url = breve(campi.url, 2000);
+  const titolo = breve(campi.titolo, 500);
+  const corpo = breve(campi.corpo, 40_000);
+  if (url === undefined || titolo === undefined || corpo === undefined || !Array.isArray(campi.commenti)) return undefined;
+  const commenti = campi.commenti.slice(0, 1000).flatMap((uno): CommentoReddit[] => {
+    if (typeof uno !== "object" || uno === null) return [];
+    const c = uno as Record<string, unknown>;
+    const autore = breve(c.autore, 100);
+    const testo = breve(c.testo, 10_000);
+    const livello = numero(c.livello);
+    if (autore === undefined || testo === undefined || livello === undefined) return [];
+    const punti = numero(c.punti);
+    return [{ autore, livello: Math.max(0, Math.min(20, Math.round(livello))), testo, ...(punti === undefined ? {} : { punti }) }];
+  });
+  const comunita = breve(campi.comunita, 100);
+  const autore = breve(campi.autore, 100);
+  const punti = numero(campi.punti);
+  const numeroCommenti = numero(campi.numeroCommenti);
+  return {
+    esito: "letto",
+    url,
+    titolo,
+    corpo,
+    commenti,
+    parziale: campi.parziale === true,
+    ...(comunita === undefined ? {} : { comunita }),
+    ...(autore === undefined ? {} : { autore }),
+    ...(punti === undefined ? {} : { punti }),
+    ...(numeroCommenti === undefined ? {} : { numeroCommenti }),
+  };
 }
 
-/**
- * L'unico codice ammesso nella pagina. Legge il testo dei componenti di Reddit e, su richiesta,
- * può azionare un controllo di espansione riconoscibile dentro la sezione dei commenti.
- */
-export function letturaDellaPaginaReddit(url: URL, commenti: boolean, espandi = false): string {
-  const thread = PERCORSO_THREAD.exec(url.pathname)?.[1] ??
-    (url.hostname === "redd.it" ? url.pathname.split("/")[1] : undefined);
-  return `(() => {
-    if (location.protocol !== "https:" || location.port || !${HOST_REDDIT}.test(location.hostname)) {
-      return { pagina: "fuori da Reddit" };
+/** Quanto testo dei commenti torna a Claude, al massimo. */
+const COMMENTI_MASSIMI = 40_000;
+
+/** Il thread letto in parole, per Claude: il link dato, il post, i commenti rientrati per livello. */
+export function threadInParole(link: string, ambiente: string, letto: Extract<EsitoLetturaReddit, { esito: "letto" }>, conCommenti: boolean): string {
+  const dettagli = [
+    letto.comunita === undefined ? undefined : `r/${letto.comunita}`,
+    letto.autore === undefined ? undefined : `u/${letto.autore}`,
+    letto.punti === undefined ? undefined : `${letto.punti} punti`,
+    letto.numeroCommenti === undefined ? undefined : `${letto.numeroCommenti} commenti`,
+  ].filter((voce) => voce !== undefined);
+  const righe = [`Link originale: ${link}`, `Letto nel Chrome di Shinka su «${ambiente}»: ${letto.url}`, "", `# ${letto.titolo}`, dettagli.join(" · "), "", letto.corpo || "(il post non ha testo)"];
+  let parziale = letto.parziale;
+  if (conCommenti) {
+    const parti: string[] = [];
+    let lunghezza = 0;
+    for (const commento of letto.commenti) {
+      const riga = `${"  ".repeat(commento.livello)}- u/${commento.autore}${commento.punti === undefined ? "" : ` (${commento.punti})`}: ${commento.testo.replace(/\s*\n\s*/g, " ")}`;
+      if (lunghezza + riga.length > COMMENTI_MASSIMI) {
+        parziale = true;
+        break;
+      }
+      parti.push(riga);
+      lunghezza += riga.length;
     }
-    const id = ${PERCORSO_THREAD}.exec(location.pathname)?.[1];
-    const previsto = ${JSON.stringify(thread?.toLowerCase() ?? null)};
-    const testo = (elemento, massimo) => (elemento?.innerText ?? "").trim().slice(0, massimo);
-    if (!id || (previsto && id.toLowerCase() !== previsto)) {
-      const accesso = /^\\/(?:login|register|captcha|verify)(?:\\/|$)/i.test(location.pathname);
-      return { pagina: accesso ? "login o verifica" : "indirizzo diverso dal thread" };
-    }
-    const corpo = document.querySelector("main, [role=main], #siteTable") ?? document.body;
-    const post = document.querySelector("shreddit-post, #siteTable .thing.link");
-    const albero = document.querySelector("shreddit-comment-tree, .commentarea");
-    const etichetta = /^(?:(?:load|show|view|see)\\s+)?(?:\\d+\\s+)?more (?:replies|comments)(?:\\s*\\(\\d+\\))?$|^(?:mostra|carica|vedi) (?:altr[ei] )?(?:\\d+ )?(?:commenti|risposte)$|^(?:altri commenti|altre risposte)(?:\\s*\\(\\d+\\))?$/i;
-    const visibile = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility === "visible";
-    const altri = [...(albero?.querySelectorAll("button, .morechildren a.button, a[href*='/comments/']") ?? [])]
-      .filter((e) => visibile(e) && etichetta.test((e.innerText || e.getAttribute("aria-label") || "").trim()));
-    const controlli = altri.filter((e) => !e.matches(":disabled, [aria-disabled=true]") &&
-      !e.closest("form, [contenteditable]") && (e.tagName !== "A" || !e.hasAttribute("href") || e.getAttribute("href") === "#"));
-    const modali = [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true]")].filter(visibile);
-    const verifica = [...document.querySelectorAll("iframe[src*='captcha'], iframe[src*='challenges.cloudflare.com']")].some(visibile);
-    if (verifica || modali.length > 0) {
-      return { pagina: verifica ? "CAPTCHA o verifica" : "finestra di Reddit", avviso: modali.map((e) => testo(e, 500)).join(" ").slice(0, 1500) };
-    }
-    if (${commenti && espandi} && post && controlli.length > 0) {
-      controlli[0].click();
-      return { pagina: "thread", espanso: true };
-    }
-    const titolo = post ? document.querySelector("h1, #siteTable .title a")?.textContent?.trim() : undefined;
-    const testoPost = testo(post, 6001);
-    const testoCommenti = ${commenti} ? testo(albero, 12001) : undefined;
-    const attesi = Number(post?.getAttribute("comment-count") ?? 0);
-    const visibili = ${commenti} ? [...(albero?.querySelectorAll("shreddit-comment, .thing.comment") ?? [])].filter(visibile).length : 0;
-    return {
-      pagina: post ? "thread" : "contenuto del thread assente", titolo: titolo?.slice(0, 500),
-      post: testoPost.slice(0, 6000), commenti: testoCommenti?.slice(0, 12000), avviso: post ? undefined : testo(corpo, 2500),
-      espandibili: ${commenti} ? controlli.length : undefined,
-      parziale: testoPost.length > 6000 || Boolean(${commenti} && (!albero || altri.length || testoCommenti?.length > 12000 || attesi > visibili)),
-    };
-  })()`;
+    righe.push("", `## Commenti: letti ${parti.length}${letto.numeroCommenti === undefined ? "" : ` di ${letto.numeroCommenti}`}`, ...parti);
+  } else if ((letto.numeroCommenti ?? 0) > 0) {
+    righe.push("", "(Commenti non chiesti: si leggono con commenti: true.)");
+  }
+  if (parziale) righe.push("", "Lettura parziale: Reddit non ha mostrato tutto, o il testo è stato tagliato. Dillo al proprietario.");
+  return righe.join("\n");
 }

@@ -63,6 +63,8 @@ import { CredenzialiDelegate } from "../nodo/credenziali-delegate.ts";
 import { leggiChiavePrivata, nuovaCoppia } from "../protocollo/sigillo.ts";
 import type { StatoChrome } from "../protocollo/browser-del-pc.ts";
 import type { StatoAmministratore } from "../protocollo/nodi.ts";
+import { LettoriReddit } from "../centro/lettori-reddit.ts";
+import type { EsitoLetturaReddit } from "../protocollo/reddit.ts";
 import { ProposteRicordate, postiDegliArchivi } from "../centro/proposte-ricordate.ts";
 import { LavoroOffline } from "../nodo/offline.ts";
 import { Memoria } from "../centro/memoria.ts";
@@ -599,6 +601,7 @@ export async function allestisci(t: TestContext, opzioni: OpzioniBanco = {}): Pr
     (chiave, nome, argomenti) => collegate.strumento(chiave, nome, argomenti),
     (idProgetto, argomenti) => lavori.affidaIncarico(idProgetto, argomenti),
     credenzialiNegliAmbienti,
+    new LettoriReddit(ambienti, 5_000),
   );
   const strumentoDiProgetto = (idConversazione: string, nome: unknown, argomenti: unknown) =>
     comuni.esegui(chiDiUnProgetto(idConversazione, (id) => progetti.trova(id)?.nome), nome, argomenti);
@@ -1015,6 +1018,8 @@ export async function avviaNodo(
     chrome?: { stato: StatoChrome; acceso: boolean };
     /** La modalità amministratore di un nodo Windows (ADR 0067). Senza, il nodo non la dice. */
     amministratore?: { stato(): StatoAmministratore; imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
+    /** Il lettore di Reddit (ADR 0069). Senza, il nodo non lo dice. */
+    lettoreReddit?: { preparato: boolean; leggi(url: string, commenti: boolean): Promise<EsitoLetturaReddit> };
   } = {},
 ): Promise<NodoInProva> {
   if (!banco.centro.server.listening) await banco.centro.listen({ host: "127.0.0.1", port: 0 });
@@ -1033,6 +1038,7 @@ export async function avviaNodo(
   const lavoro = new LavoroDelNodo({
     credenziali,
     ...(opzioni.amministratore === undefined ? {} : { amministratore: opzioni.amministratore }),
+    ...(opzioni.lettoreReddit === undefined ? {} : { lettoreReddit: opzioni.lettoreReddit }),
     ...(chrome === undefined
       ? {}
       : {
@@ -1102,6 +1108,7 @@ export async function avviaNodo(
     chiaveVault: coppiaVault.pubblica,
     ...(chrome === undefined ? {} : { chrome: () => ({ stato: chrome.stato, acceso: chrome.acceso }) }),
     ...(opzioni.amministratore === undefined ? {} : { amministratore: () => opzioni.amministratore?.stato() }),
+    ...(opzioni.lettoreReddit === undefined ? {} : { lettoreReddit: () => ({ preparato: opzioni.lettoreReddit?.preparato === true }) }),
     ...(opzioni.versione === undefined ? {} : { versione: opzioni.versione }),
     ...(opzioni.aggiorna === undefined ? {} : { siAggiorna: true }),
     ...(opzioni.aggiornamentoFallito === undefined ? {} : { aggiornamentoFallito: () => opzioni.aggiornamentoFallito }),

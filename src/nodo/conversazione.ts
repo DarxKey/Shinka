@@ -49,7 +49,6 @@ import type {
 import { controlloDelleDomande, DomandeInSospeso, type ChiediRisposte } from "./domande.ts";
 import type { FonteEstensioni } from "./estensioni.ts";
 import { nuovoStato, risultatoDiUnaNota, traduci } from "./traduzione.ts";
-import { ambitoLetturaReddit, improntaLinkReddit, letturaDellaPaginaReddit, linkReddit } from "../protocollo/reddit.ts";
 
 export interface ConfigurazioneConversazione {
   /** Cartella di lavoro della conversazione. */
@@ -98,7 +97,6 @@ export interface ConfigurazioneConversazione {
    * modo dei permessi.
    */
   browserDelPc?: boolean;
-  letturaReddit?: NonNullable<ReturnType<typeof ambitoLetturaReddit>>;
   /** Identificativo da cui riprendere, se la conversazione esiste già. */
   idSessione?: string;
   /**
@@ -975,65 +973,27 @@ export const PREFISSO_BROWSER_DEL_PC = "mcp__claude-in-chrome__";
  * In «Automatico» e «Senza permessi» il proprietario ha scelto di non essere chiesto (ADR 0064):
  * lì le azioni del browser partono, e i divieti li fanno valere le istruzioni.
  */
-function controlloDelBrowserDelPc(chiediConsenso: ChiediConsenso | undefined, permessi: ModoPermessi, letturaReddit?: ConfigurazioneConversazione["letturaReddit"]): NonNullable<NonNullable<Options["hooks"]>["PreToolUse"]>[number] {
+function controlloDelBrowserDelPc(chiediConsenso: ChiediConsenso | undefined, permessi: ModoPermessi): NonNullable<NonNullable<Options["hooks"]>["PreToolUse"]>[number] {
   const senzaChiedere = permessi === "automatico" || permessi === "senza-permessi";
-  const lettura = letturaReddit === undefined ? undefined : azioniPerLeggereReddit(letturaReddit);
-  let letturaNegata = false;
-  const esito = (permissionDecision: "allow" | "deny", permissionDecisionReason: string, updatedInput?: Record<string, unknown>) => ({
-    hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision, permissionDecisionReason, ...(updatedInput === undefined ? {} : { updatedInput }) },
+  const esito = (permissionDecision: "allow" | "deny", permissionDecisionReason: string) => ({
+    hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision, permissionDecisionReason },
   });
   return {
-    matcher: lettura === undefined ? `${PREFISSO_BROWSER_DEL_PC}.*` : ".*",
+    matcher: `${PREFISSO_BROWSER_DEL_PC}.*`,
     onFailure: "block",
     timeout: ATTESA_DEL_CONSENSO_NEL_BROWSER_S,
     hooks: [
       async (ingresso, idAzione, { signal }) => {
-        let azione;
-        if (lettura !== undefined && ingresso.hook_event_name === "PreToolUse") {
-          if (letturaNegata) return esito("deny", "Il proprietario ha fermato la lettura del thread.");
-          if (ingresso.tool_name === "ToolSearch") return { continue: true };
-          azione = lettura(ingresso.tool_name, ingresso.tool_input);
-          if (azione === undefined) return esito("deny", "Questo lavoro può soltanto leggere il thread Reddit richiesto.");
-        }
         if (senzaChiedere && ingresso.hook_event_name === "PreToolUse") {
-          azione?.conferma?.();
-          return esito("allow", "In questo modo dei permessi il proprietario ha scelto di non essere chiesto per le azioni nel browser.", azione?.argomenti);
+          return esito("allow", "In questo modo dei permessi il proprietario ha scelto di non essere chiesto per le azioni nel browser.");
         }
         if (chiediConsenso === undefined || ingresso.hook_event_name !== "PreToolUse") {
           return esito("deny", "Nel browser del PC ogni azione passa dal proprietario, e qui non c'è modo di chiederglielo.");
         }
-        const consenso = await chiediConsenso(ingresso.tool_name, ingresso.tool_input, idAzione ?? ingresso.tool_use_id, signal, azione?.motivo ?? MOTIVO_DEL_BROWSER);
-        if (!consenso.approvato) {
-          letturaNegata = lettura !== undefined;
-          return esito("deny", consenso.motivo);
-        }
-        azione?.conferma?.();
-        return esito("allow", "Il proprietario ha approvato questa azione.", azione?.argomenti);
+        const consenso = await chiediConsenso(ingresso.tool_name, ingresso.tool_input, idAzione ?? ingresso.tool_use_id, signal, MOTIVO_DEL_BROWSER);
+        return consenso.approvato ? esito("allow", "Il proprietario ha approvato questa azione.") : esito("deny", consenso.motivo);
       },
     ],
-  };
-}
-
-/** Il modello sceglie tra azioni fisse. Il codice della pagina non proviene dal modello. */
-function azioniPerLeggereReddit(ambito: NonNullable<ConfigurazioneConversazione["letturaReddit"]>) {
-  let url: URL | undefined;
-  return (strumento: string, ingresso: unknown): { motivo: string; argomenti?: Record<string, unknown>; conferma?: () => void } | undefined => {
-    if (typeof ingresso !== "object" || ingresso === null) return undefined;
-    const campi = ingresso as Record<string, unknown>;
-    if (url === undefined && strumento === `${PREFISSO_BROWSER_DEL_PC}navigate` && typeof campi.url === "string" && Object.keys(campi).length === 1) {
-      const scelta = linkReddit(campi.url);
-      if (scelta !== undefined && improntaLinkReddit(scelta) === ambito.impronta) {
-        return { motivo: "Apri il thread Reddit in una scheda del lavoro nel browser.", argomenti: { url: scelta.href }, conferma: () => { url = scelta; } };
-      }
-    }
-    if (url === undefined || strumento !== `${PREFISSO_BROWSER_DEL_PC}javascript_tool` || campi.action !== "javascript_exec" ||
-      typeof campi.tabId !== "number" || !Number.isSafeInteger(campi.tabId) || campi.tabId <= 0) return undefined;
-    const espandi = campi.text === "SHINKA_ESPANDI_REDDIT";
-    if (campi.text !== "SHINKA_LEGGI_REDDIT" && !(espandi && ambito.commenti)) return undefined;
-    return {
-      motivo: espandi ? "Espandi altre risposte nel thread Reddit." : "Leggi il thread Reddit richiesto.",
-      argomenti: { action: "javascript_exec", tabId: campi.tabId, text: letturaDellaPaginaReddit(url, ambito.commenti, espandi) },
-    };
   };
 }
 
@@ -1156,8 +1116,7 @@ export function opzioniHarness(
       PreToolUse: [
         controlloDelleDomande(chiediRisposte, ATTESA_DEL_CONSENSO_NEL_BROWSER_S),
         // Il controllo resta anche con il browser spento nella sessione: se uno strumento del browser comparisse, chiede.
-        ...(cfg.browserDelPc === true || cfg.letturaReddit !== undefined
-          ? [controlloDelBrowserDelPc(chiediPerIlBrowser, impostazioni.permessi, cfg.letturaReddit)] : []),
+        ...(cfg.browserDelPc === true ? [controlloDelBrowserDelPc(chiediPerIlBrowser, impostazioni.permessi)] : []),
         ...(primaDellaModifica === undefined ? [] : [versioneDiPrima(primaDellaModifica)]),
       ],
     },

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { improntaLinkReddit, letturaDellaPaginaReddit, linkReddit } from "../protocollo/reddit.ts";
 import { STRUMENTI_DELLA_LISTA } from "../protocollo/cose-da-fare.ts";
 import { ISTRUZIONI_DISEGNI } from "../protocollo/disegni.ts";
 import { test } from "node:test";
@@ -298,55 +297,4 @@ test("la storia di una sessione di Claude: il testo scritto, senza strumenti e l
     { chi: "proprietario", testo: "Ciao" },
     { chi: "motore", testo: "Ciao a te." },
   ]);
-});
-
-test("la lettura Reddit fa passare solo il link esatto e il codice fisso, con i consensi del Browser del PC", async () => {
-  const url = linkReddit("https://www.reddit.com/r/esempio/comments/abc123/titolo/")!;
-  const segnale = new AbortController().signal;
-  for (const permessi of ["chiedi", "modifiche-libere", "automatico", "senza-permessi"] as const) {
-    const impostazioni: ImpostazioniConversazione = { permessi, browserChrome: true };
-    const coincide = permessi === "chiedi" || permessi === "modifiche-libere";
-    let decisione: Consenso = { approvato: true };
-    let chieste = 0;
-    const cfg = configurazioneDiProgetto("/tmp/prova", undefined, impostazioni, () => {}, () => {}, {
-      nelBrowser: true, browserDelPc: true, letturaReddit: { impronta: improntaLinkReddit(url), commenti: coincide },
-    });
-    const opzioni = opzioniHarness(cfg, "abbonamento", undefined, impostazioni, nessunPermesso, [], async () => {
-      chieste++;
-      return decisione;
-    });
-    const controllo = opzioni.hooks?.PreToolUse?.find((voce) => voce.matcher === ".*")?.hooks[0];
-    assert.ok(controllo);
-    const esegui = async (tool_name: string, tool_input: Record<string, unknown>) => {
-      const esito = await controllo({ hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id: "a1" } as never, "a1", { signal: segnale });
-      return (esito as { hookSpecificOutput?: { permissionDecision?: string; updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
-    };
-    const prefisso = "mcp__claude-in-chrome__";
-    const legge = { action: "javascript_exec", text: "SHINKA_LEGGI_REDDIT", tabId: 7 };
-    assert.equal((await esegui(prefisso + "javascript_tool", legge))?.permissionDecision, "deny");
-    assert.equal((await esegui(prefisso + "navigate", { url: "https://www.reddit.com/r/esempio/comments/xxx/" }))?.permissionDecision, "deny");
-    assert.equal((await esegui(prefisso + "navigate", { url: url.href, tabId: 7 }))?.permissionDecision, "deny");
-    const navigazione = await esegui(prefisso + "navigate", { url: url.href });
-    assert.equal(navigazione?.permissionDecision, "allow");
-    assert.equal((await esegui(prefisso + "navigate", { url: url.href }))?.permissionDecision, "deny");
-    assert.equal((await esegui(prefisso + "computer", { action: "left_click", tabId: 7 }))?.permissionDecision, "deny");
-    assert.equal((await esegui(prefisso + "browser_batch", { actions: [] }))?.permissionDecision, "deny");
-    assert.equal((await esegui("Bash", { command: "echo prova" }))?.permissionDecision, "deny");
-    assert.equal((await esegui(prefisso + "javascript_tool", { ...legge, text: "document.cookie" }))?.permissionDecision, "deny");
-    assert.deepEqual(await esegui(prefisso + "javascript_tool", legge), {
-      hookEventName: "PreToolUse",
-      permissionDecision: "allow",
-      permissionDecisionReason: coincide ? "Il proprietario ha approvato questa azione." : "In questo modo dei permessi il proprietario ha scelto di non essere chiesto per le azioni nel browser.",
-      updatedInput: { ...legge, text: letturaDellaPaginaReddit(url, coincide) },
-    });
-    const espande = await esegui(prefisso + "javascript_tool", { ...legge, text: "SHINKA_ESPANDI_REDDIT" });
-    assert.equal(espande?.permissionDecision, coincide ? "allow" : "deny");
-    if (coincide) {
-      decisione = { approvato: false, motivo: "Negata." };
-      assert.equal((await esegui(prefisso + "javascript_tool", legge))?.permissionDecision, "deny");
-      decisione = { approvato: true };
-      assert.equal((await esegui(prefisso + "javascript_tool", legge))?.permissionDecision, "deny");
-    }
-    assert.equal(chieste, coincide ? 4 : 0, permessi);
-  }
 });

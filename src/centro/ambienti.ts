@@ -72,6 +72,8 @@ export interface VersioneDelNodo {
   avvioConWindows?: boolean;
   /** Su Windows: la modalità amministratore (ADR 0067); manca se il nodo non la dice. */
   amministratore?: StatoAmministratore;
+  /** Il lettore di Reddit (ADR 0069); manca se il nodo non lo ha. */
+  lettoreReddit?: { preparato: boolean };
   /** La chiave con cui il nodo riceve le credenziali del vault (ADR 0062); manca se il nodo non la dice. */
   chiaveVault?: string;
   /** Che cosa c'è per guidare Chrome, e se il proprietario lo ha acceso (ADR 0063). */
@@ -112,6 +114,7 @@ function versioneDichiarata(presentazione: Presentazione): VersioneDelNodo {
     siAggiorna: presentazione.siAggiorna === true,
     ...(presentazione.avvioConWindows === undefined ? {} : { avvioConWindows: presentazione.avvioConWindows }),
     ...(presentazione.amministratore === undefined ? {} : { amministratore: presentazione.amministratore }),
+    ...(presentazione.lettoreReddit === undefined ? {} : { lettoreReddit: presentazione.lettoreReddit }),
     ...(presentazione.chiaveVault === undefined ? {} : { chiaveVault: presentazione.chiaveVault }),
     ...(presentazione.chrome === undefined ? {} : { chrome: presentazione.chrome, browserDelPc: presentazione.browserDelPc === true }),
   };
@@ -486,6 +489,7 @@ export class RegistroAmbienti {
           ...(nodo.indirizzoDelCentro === undefined ? {} : { indirizzoDelCentro: nodo.indirizzoDelCentro }),
           ...(collegato?.avvioConWindows === undefined ? {} : { avvioConWindows: collegato.avvioConWindows }),
           ...(collegato?.amministratore === undefined ? {} : { amministratore: { ...collegato.amministratore } }),
+          ...(collegato?.lettoreReddit === undefined ? {} : { lettoreReddit: { ...collegato.lettoreReddit } }),
           ...(collegato?.chrome === undefined ? {} : { chrome: collegato.chrome, browserDelPc: collegato.browserDelPc === true }),
           ...(collegato?.canale.indirizzo === undefined ? {} : { indirizzoDelNodo: collegato.canale.indirizzo }),
           ...(nodo.ponte === undefined
@@ -559,6 +563,7 @@ export class RegistroAmbienti {
       siAggiorna: dichiarata.siAggiorna,
       ...(dichiarata.avvioConWindows === undefined ? {} : { avvioConWindows: dichiarata.avvioConWindows }),
       ...(dichiarata.amministratore === undefined ? {} : { amministratore: dichiarata.amministratore }),
+      ...(dichiarata.lettoreReddit === undefined ? {} : { lettoreReddit: dichiarata.lettoreReddit }),
       ...(dichiarata.chiaveVault === undefined ? {} : { chiaveVault: dichiarata.chiaveVault }),
       ...(dichiarata.chrome === undefined ? {} : { chrome: dichiarata.chrome, browserDelPc: dichiarata.browserDelPc === true }),
       cifrato: canale.cifrato === true,

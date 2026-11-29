@@ -11,8 +11,7 @@ import type { EventoConversazione } from "../protocollo/eventi.ts";
 import { allestisci, avviaNodoAccettato, finche, ID_NODO } from "../prove/banco.ts";
 import { COOKIE_SESSIONE } from "./centro.ts";
 import { LavoriNelBrowser } from "./lavori-nel-browser.ts";
-import { StrumentiPerCodex } from "../nodo/codex/strumenti.ts";
-import { azioniDellaHome, creaStrumentiHome } from "./strumenti-home.ts";
+import { azioniDellaHome } from "./strumenti-home.ts";
 
 const CON_ESTENSIONE = { chrome: true, estensione: true, collegamento: true };
 
@@ -112,73 +111,4 @@ test("in «Automatico» o «Senza permessi» della Home, il lavoro nel browser p
     nelBrowser.emetti({ tipo: "turno-concluso", riuscito: true, durataMs: 1 });
     await esito;
   }
-});
-
-test("la Home legge Reddit dal nodo aggiornato e distingue la pagina inaccessibile da Chrome indisponibile", { timeout: 30_000 }, async (t) => {
-  const banco = await allestisci(t);
-  const nodo = await avviaNodoAccettato(t, banco, { chrome: { stato: { ...CON_ESTENSIONE, letturaReddit: true }, acceso: true } });
-  const home = creaStrumentiHome({
-    ambienti: banco.ambienti, lavori: banco.lavori, proposte: banco.proposte, home: () => banco.casa,
-    agisci: banco.agisci, lavoriNelBrowser: banco.lavoriNelBrowser,
-  });
-  const strumenti = await StrumentiPerCodex.apri({ home });
-  t.after(() => strumenti.chiudi());
-  const indirizzo = "https://www.reddit.com/r/esempio/comments/abc123/titolo/?sort=top";
-  const chiama = () => strumenti.esegui("home", "leggi_reddit_in_chrome", { indirizzo, commenti: true });
-  const testo = (esito: Awaited<ReturnType<typeof chiama>>): string =>
-    esito.contentItems[0]?.type === "inputText" ? esito.contentItems[0].text : "";
-
-  for (const risposta of [
-    "Il post parla di restauro. Un commento suggerisce una levigatura. Lettura dei commenti parziale.",
-    "La pagina dice che la comunità è privata e non è accessibile a questo account.",
-    "Chrome non è collegato all'estensione. Ricollegala sul PC Windows.",
-  ]) {
-    const quante = nodo.conversazioni.length;
-    const attesa = chiama();
-    await finche(() => nodo.conversazioni.length === quante + 1 && nodo.conversazioni.at(-1)?.inviati.length === 1, "parte la lettura sul nodo");
-    const lettura = nodo.conversazioni.at(-1)!;
-    assert.equal(lettura.configurazione?.letturaReddit?.commenti, true);
-    assert.equal(lettura.configurazione?.impostazioni.permessi, "chiedi");
-    assert.deepEqual(lettura.configurazione?.strumenti, ["ToolSearch"]);
-    assert.ok(lettura.inviati[0]?.includes(indirizzo));
-    assert.match(lettura.inviati[0] ?? "", /SHINKA_ESPANDI_REDDIT/);
-    lettura.emetti({ tipo: "testo-concluso", idTesto: "t1", testo: risposta });
-    lettura.emetti({ tipo: "turno-concluso", riuscito: true, durataMs: 1 });
-    const esito = await attesa;
-    assert.equal(esito.success, true);
-    assert.ok(testo(esito).includes(indirizzo));
-    assert.ok(testo(esito).includes(risposta));
-    await finche(() => lettura.chiusa, "si chiude il lavoro nel browser");
-  }
-
-  nodo.collegamento.ferma();
-  await finche(() => !banco.ambienti.attivo(ID_NODO), "il nodo si scollega");
-  const spento = await chiama();
-  assert.equal(spento.success, false);
-  assert.match(testo(spento), /Nessun PC collegato e aggiornato/);
-  assert.equal(nodo.conversazioni.length, 3);
-});
-
-test("la scelta del PC per Reddit è esplicita se ce ne sono due, e un nodo vecchio non parte", { timeout: 30_000 }, async (t) => {
-  const banco = await allestisci(t);
-  await avviaNodoAccettato(t, banco, { chrome: { stato: CON_ESTENSIONE, acceso: true } });
-  const stato = banco.ambienti.stato();
-  const pc = stato.ambienti.find((uno) => uno.id === ID_NODO)!;
-  const aggiornato = { ...pc, chrome: { ...CON_ESTENSIONE, letturaReddit: true as const } };
-  const altro = { ...aggiornato, id: "altro", nome: "PC Studio" };
-  const chiamati: string[] = [];
-  const lavori = new LavoriNelBrowser({
-    ambienti: { stato: () => ({ ...stato, ambienti: [pc, { ...aggiornato, id: "nuovo", nome: "PC Nuovo" }, altro] }) },
-    esecutore: (id) => {
-      chiamati.push(id);
-      throw new Error("Errore di collegamento al nodo.");
-    },
-  });
-  const link = "https://redd.it/abc123";
-  assert.match((await lavori.leggiReddit(link, false, undefined, () => {})).testo, /scegliere il PC.*"PC Nuovo", "PC Studio"/);
-  assert.match((await lavori.leggiReddit(link, false, "PC Windows", () => {})).testo, /aggiorna il nodo/);
-  assert.match((await lavori.leggiReddit("https://example.org", false, "PC Studio", () => {})).testo, /Serve un link HTTPS/);
-  assert.deepEqual(chiamati, []);
-  assert.match((await lavori.leggiReddit(link, false, "PC Studio", () => {})).testo, /Errore di collegamento al nodo/);
-  assert.deepEqual(chiamati, ["altro"]);
 });

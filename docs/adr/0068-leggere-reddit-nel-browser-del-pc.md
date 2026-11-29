@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0069
 ---
 
 # Leggere Reddit nel Browser del PC
