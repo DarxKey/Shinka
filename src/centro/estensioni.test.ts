@@ -639,3 +639,30 @@ test("un modello locale si propone dalla Home, si prova accendendo il suo server
   assert.partialDeepStrictEqual(modelli?.modelli(), [{ valore: "locale:qwen", nome: "qwen3.8-27b (locale)", impegni: ["xhigh", "medium"] }]);
   assert.match(testo(await azioni.elencaEstensioni({})), /- qwen: Modello locale\. Qwen 3\.8 27B sulla scheda video\./);
 });
+
+test("il proprietario aggiunge un modello locale dalle Impostazioni: provato e acceso senza scheda, e fuori dal file da esportare", async (t) => {
+  const { banco, estensioni } = await conEstensioni(t);
+  const { createServer } = await import("node:net");
+  const libera = createServer();
+  await new Promise<void>((fatto) => libera.listen(0, "127.0.0.1", fatto));
+  const porta = (libera.address() as AddressInfo).port;
+  await new Promise<void>((fatto) => libera.close(() => fatto()));
+  const programma = "require('node:http').createServer((q, r) => r.end('ok')).listen(Number(process.argv.at(-1)), '127.0.0.1')";
+  const definizione = { tipo: "modello-locale" as const, comando: process.execPath, argomenti: ["-e", programma, String(porta)], variabili: {}, porta, modello: "gemma-prova", contesto: 32_768, uscita: 8_000, impegni: ["medium" as const] };
+
+  // I controlli sono quelli della proposta.
+  assert.match(JSON.stringify(await estensioni.aggiungiModelloLocale({ nome: "gemma", descrizione: "", idAmbiente: CENTRO, definizione: { ...definizione, porta: 80 } })), /da 1024 in su/);
+  assert.match(JSON.stringify(await estensioni.aggiungiModelloLocale({ nome: "gemma", descrizione: "", idAmbiente: "non-esiste", definizione })), /non esiste/);
+  // Un server che non parte non entra nell'elenco.
+  const guasto = await estensioni.aggiungiModelloLocale({ nome: "gemma", descrizione: "", idAmbiente: CENTRO, definizione: { ...definizione, comando: join(banco.cartella, "non-esiste") } });
+  assert.equal("stato" in guasto && guasto.stato, "non-partita", JSON.stringify(guasto));
+  assert.equal(estensioni.stato().estensioni.length, 0);
+
+  const esito = await estensioni.aggiungiModelloLocale({ nome: "gemma", descrizione: "", idAmbiente: CENTRO, definizione });
+  assert.equal("stato" in esito && esito.stato, "accesa", JSON.stringify(esito));
+  assert.equal(eventi(banco, "estensione-proposta").length, 0);
+  assert.partialDeepStrictEqual(estensioni.stato().estensioni, [{ nome: "gemma", descrizione: "Modello locale gemma-prova.", ambienti: [{ idAmbiente: CENTRO, accesa: true }] }]);
+  // Lo stesso nome una seconda volta no; e un modello locale non viaggia verso un'altra Shinka.
+  assert.match(JSON.stringify(await estensioni.aggiungiModelloLocale({ nome: "gemma", descrizione: "", idAmbiente: CENTRO, definizione })), /c'è già/);
+  assert.deepEqual(estensioni.daEsportare(), []);
+});

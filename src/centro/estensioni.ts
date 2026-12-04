@@ -303,10 +303,13 @@ export class Estensioni {
     return () => this.#ascoltatori.delete(ascoltatore);
   }
 
-  /** Le estensioni da esportare (ADR 0071): tutte, o quelle indicate; senza stato degli ambienti né valori di chiavi. */
+  /**
+   * Le estensioni da esportare (ADR 0071): tutte, o quelle indicate; senza stato degli ambienti né
+   * valori di chiavi. I modelli locali non viaggiano: sono legati alla macchina che li serve (ADR 0072).
+   */
   daEsportare(ids?: readonly string[]): EstensioneDaScambiare[] {
     return this.#estensioni
-      .filter((una) => ids === undefined || ids.includes(una.id))
+      .filter((una) => una.definizione.tipo !== "modello-locale" && (ids === undefined || ids.includes(una.id)))
       .map(({ nome, descrizione, definizione, chiavi }) => ({ nome, descrizione, definizione: structuredClone(definizione), chiavi: [...chiavi] }));
   }
 
@@ -532,7 +535,7 @@ export class Estensioni {
     this.#o.annotaHome(
       `[Shinka] Il proprietario ha confermato l'estensione "${proposta.nome}": nell'ambiente "${ambiente}" è partita ed è accesa. ` +
         (proposta.definizione.tipo === "modello-locale"
-          ? `Il modello ${proposta.definizione.modello} si sceglie come modello, o come chi implementa, nei progetti di quell'ambiente: il server si accende quando serve e si spegne dopo dieci minuti fermo.`
+          ? `Il modello ${proposta.definizione.modello} si sceglie come modello, o come chi implementa, nei progetti di quell'ambiente: il server si accende quando serve e si spegne dopo dieci minuti fermo. Il proprietario lo trova nella pagina Impostazioni, tra i modelli locali.`
           : proposta.definizione.tipo === "plugin"
           ? "Le sue skill valgono nelle conversazioni che partono da adesso."
           : `Offre questi strumenti: ${esito.strumenti.join(", ") || "nessuno"}. Valgono nelle conversazioni che partono da adesso` +
@@ -540,6 +543,49 @@ export class Estensioni {
       proposta.canale,
     );
     return { stato: "accesa", estensione, strumenti: esito.strumenti };
+  }
+
+  /**
+   * Il proprietario aggiunge un modello locale dal modulo delle Impostazioni (ADR 0072): l'ha scritto
+   * lui, quindi non c'è una scheda da confermare. I controlli sono quelli della proposta, e l'ambiente
+   * lo prova prima: entra nell'elenco, acceso lì, solo se il server parte.
+   */
+  async aggiungiModelloLocale(richiesta: {
+    nome: string;
+    descrizione: string;
+    idAmbiente: string;
+    definizione: Extract<DefinizioneEstensione, { tipo: "modello-locale" }>;
+  }): Promise<EsitoAccensione | { motivo: string }> {
+    const nome = richiesta.nome.trim();
+    const difetto = difettoDelNome(nome);
+    if (difetto !== undefined) return { motivo: difetto };
+    const ambiente = this.#ambiente(richiesta.idAmbiente);
+    if (ambiente === undefined) return { motivo: "Quell'ambiente non esiste." };
+    if (!ambiente.attivo) return { motivo: `L'ambiente "${ambiente.nome}" è spento: un modello si prova lì prima di accenderlo.` };
+    if (this.#estensioni.some((una) => una.nome === nome)) return { motivo: `"${nome}" c'è già: scegli un altro nome, oppure togli prima quello.` };
+    const pronta = await this.#definisci(richiesta.definizione, []);
+    if ("motivo" in pronta) return pronta;
+    const chiave = `${nome}\n${ambiente.id}`;
+    if (this.#inProva.has(chiave)) return { stato: "in-prova" };
+    const estensione: Estensione = {
+      id: randomUUID(),
+      nome,
+      descrizione: richiesta.descrizione.trim() || `Modello locale ${richiesta.definizione.modello}.`,
+      definizione: pronta.definizione,
+      chiavi: [],
+      ambienti: [],
+      aggiunta: this.#adesso(),
+    };
+    this.#inProva.add(chiave);
+    let esito: EsitoProva;
+    try {
+      esito = await this.#prova(ambiente.id, estensione);
+    } finally {
+      this.#inProva.delete(chiave);
+    }
+    if (!esito.riuscita) return { stato: "non-partita", motivo: esito.motivo };
+    await this.#accendi(estensione, ambiente.id, esito);
+    return { stato: "accesa", estensione: this.#estensioni.find((una) => una.id === estensione.id) ?? estensione, strumenti: esito.strumenti };
   }
 
   /** Il proprietario annulla. Falso se la proposta non è più in attesa, o se l'ambiente la sta già provando. */

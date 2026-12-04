@@ -7741,3 +7741,21 @@ kbd {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* I modelli locali nelle Impostazioni (ADR 0072): il modulo per aggiungerne uno sta chiuso. */
+.modello-nuovo {
+  margin-top: var(--s-3);
+}
+
+.modello-nuovo > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--tenue);
+}
+
+.modello-nuovo textarea {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.875rem;
+}

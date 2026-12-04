@@ -65,15 +65,23 @@ export function SchedaEstensione({ proposta }: { proposta: Proposta }): ReactNod
     return (
       <div className="riga proposta decisa">
         <div className="testo">
-          <div className="intestazione">Estensione accesa: {proposta.nome}</div>
+          <div className="intestazione">
+            {proposta.definizione.tipo === "modello-locale" ? "Modello locale acceso" : "Estensione accesa"}: {proposta.nome}
+          </div>
           <div className="tenue">
             Nell'ambiente {proposta.nomeAmbiente}
             {proposta.strumenti !== undefined && proposta.strumenti.length > 0 && ` · ${quantiStrumenti(proposta.strumenti)}`}
           </div>
         </div>
-        <a className="pulsante" href={frammentoDi({ tipo: "estensioni" })}>
-          Estensioni
-        </a>
+        {proposta.definizione.tipo === "modello-locale" ? (
+          <a className="pulsante" href={frammentoDi({ tipo: "impostazioni" })}>
+            Impostazioni
+          </a>
+        ) : (
+          <a className="pulsante" href={frammentoDi({ tipo: "estensioni" })}>
+            Estensioni
+          </a>
+        )}
       </div>
     );
   }
@@ -98,7 +106,13 @@ export function SchedaEstensione({ proposta }: { proposta: Proposta }): ReactNod
   return (
     <div className="riga proposta approvazione estensione" role="group" aria-label="Estensione da confermare">
       <div className="intestazione">
-        {proposta.giaInElenco === true ? "Estensione da accendere in un altro ambiente" : "Estensione da installare"}
+        {tipo === "modello-locale"
+          ? proposta.giaInElenco === true
+            ? "Modello locale da accendere in un altro ambiente"
+            : "Modello locale da aggiungere"
+          : proposta.giaInElenco === true
+            ? "Estensione da accendere in un altro ambiente"
+            : "Estensione da installare"}
       </div>
       <div className="voce-scheda">
         <div className="titolino">Che cosa</div>
@@ -183,6 +197,8 @@ export function PaginaEstensioni({ menu, stato, ambienti }: ProprietaPaginaEsten
     document.title = "Estensioni · Shinka";
   }, []);
   const elenco = ambienti?.ambienti ?? [];
+  // I modelli locali stanno nelle Impostazioni (ADR 0072).
+  const estensioni = (stato?.estensioni ?? []).filter((una) => una.definizione.tipo !== "modello-locale");
   return (
     <div className="app pagina">
       <header className="testata">
@@ -195,23 +211,23 @@ export function PaginaEstensioni({ menu, stato, ambienti }: ProprietaPaginaEsten
       <div className="corpo-pagina">
         <div className="colonna-pagina">
           <p className="tenue">
-            Codice di terzi che dà strumenti in più alle conversazioni: server MCP, plugin di Claude Code, modelli locali. Per aggiungerne una
+            Codice di terzi che dà strumenti in più alle conversazioni: server MCP e plugin di Claude Code. Per aggiungerne una
             chiedila alla Home: ti mostra una scheda, e nulla viene installato finché non la confermi.
           </p>
           {stato === undefined ? (
             <p className="tenue">Carico…</p>
           ) : (
             <>
-              <Sezione id="elenco" titolo="Nell'elenco di Shinka" riassunto={quanteAccese(stato.estensioni.length, stato.estensioni.filter((una) => una.ambienti.some((dove) => dove.accesa)).length)} aperta>
+              <Sezione id="elenco" titolo="Nell'elenco di Shinka" riassunto={quanteAccese(estensioni.length, estensioni.filter((una) => una.ambienti.some((dove) => dove.accesa)).length)} aperta>
                 <p className="tenue">
                   Le usano i progetti dell'ambiente in cui sono accese e, per l'ambiente del centro, la Home; ogni loro azione chiede il consenso come le
                   altre.
                 </p>
-                {stato.estensioni.length === 0 ? (
+                {estensioni.length === 0 ? (
                   <p className="tenue vuota">Ancora nessuna.</p>
                 ) : (
                   <ul className="credenziali-vault">
-                    {stato.estensioni.map((estensione) => (
+                    {estensioni.map((estensione) => (
                       <VistaEstensione key={estensione.id} estensione={estensione} ambienti={elenco} />
                     ))}
                   </ul>
@@ -287,7 +303,7 @@ function Sezione({ id, titolo, riassunto, aperta = false, children }: { id: stri
   );
 }
 
-function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; ambienti: Ambiente[] }): ReactNode {
+export function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; ambienti: Ambiente[] }): ReactNode {
   const [daConfermare, setDaConfermare] = useState(false);
   const [errore, setErrore] = useState<string>();
 
@@ -302,6 +318,7 @@ function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; amb
   }
 
   // Gli ambienti che ci sono, e quelli in cui era stata accesa e che non ci sono più.
+  const locale = estensione.definizione.tipo === "modello-locale";
   const accese = ambienti.filter((uno) => estensione.ambienti.some((dove) => dove.idAmbiente === uno.id && dove.accesa)).map((uno) => uno.nome);
   const spariti = estensione.ambienti.filter((dove) => !ambienti.some((uno) => uno.id === dove.idAmbiente));
   return (
@@ -311,7 +328,7 @@ function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; amb
           <span className="nome-credenziale">{estensione.nome}</span>
           <span className="tenue">{tipoInParole(estensione.definizione.tipo)}</span>
           <span className={accese.length > 0 ? "stato-estensione accesa" : "stato-estensione"}>
-            {accese.length === 0 ? "spenta" : accese.length === 1 ? `accesa in ${accese[0]}` : `accesa in ${accese.length} ambienti`}
+            {accese.length === 0 ? (locale ? "spento" : "spenta") : `${locale ? "acceso" : "accesa"} in ${accese.length === 1 ? accese[0] : `${accese.length} ambienti`}`}
           </span>
         </summary>
         <div className="estensione corpo-scheda-estensione">
@@ -349,7 +366,7 @@ function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; amb
       {daConfermare ? (
         <div className="pulsanti">
           <button type="button" onClick={() => void rimuovi()}>
-            Conferma: toglila dall'elenco
+            {locale ? "Conferma: toglilo dall'elenco" : "Conferma: toglila dall'elenco"}
           </button>
           <button type="button" className="discreto" onClick={() => setDaConfermare(false)}>
             Annulla
@@ -377,6 +394,7 @@ function InAmbiente({ estensione, ambiente }: { estensione: Estensione; ambiente
   const [nota, setNota] = useState<string>();
   const dove = estensione.ambienti.find((uno) => uno.idAmbiente === ambiente.id);
   const accesa = dove?.accesa === true;
+  const locale = estensione.definizione.tipo === "modello-locale";
 
   async function cambia(): Promise<void> {
     setInCorso(true);
@@ -395,9 +413,9 @@ function InAmbiente({ estensione, ambiente }: { estensione: Estensione; ambiente
     <li className={accesa ? "ambiente-estensione accesa" : "ambiente-estensione"}>
       <div className="riga-ambiente">
         <span className="nome">{ambiente.nome}</span>
-        <span className="stato">{accesa ? "accesa" : dove === undefined ? "mai accesa qui" : "spenta"}</span>
+        <span className="stato">{locale ? (accesa ? "acceso" : dove === undefined ? "mai acceso qui" : "spento") : accesa ? "accesa" : dove === undefined ? "mai accesa qui" : "spenta"}</span>
         <button type="button" className="discreto piccolo" disabled={inCorso || (!accesa && !ambiente.attivo)} onClick={() => void cambia()}>
-          {inCorso ? (accesa ? "La spengo…" : "La provo…") : accesa ? "Spegni" : "Accendi"}
+          {inCorso ? (accesa ? "Spengo…" : "Provo…") : accesa ? "Spegni" : "Accendi"}
         </button>
       </div>
       {dove !== undefined && dove.strumenti.length > 0 && (
@@ -548,7 +566,7 @@ function ScambioDiEstensioni({ stato, ambienti }: { stato: StatoEstensioni; ambi
   const [esito, setEsito] = useState<string>();
   const [errore, setErrore] = useState<string>();
   const attivi = ambienti.filter((ambiente) => ambiente.attivo);
-  const voci = [...stato.estensioni.map((una) => ({ id: una.id, nome: una.nome, genere: "motori" as const })), ...interfaccia.map((una) => ({ id: una.id, nome: una.nome, genere: "interfaccia" as const }))];
+  const voci = [...stato.estensioni.filter((una) => una.definizione.tipo !== "modello-locale").map((una) => ({ id: una.id, nome: una.nome, genere: "motori" as const })), ...interfaccia.map((una) => ({ id: una.id, nome: una.nome, genere: "interfaccia" as const }))];
   const scelte = voci.filter((voce) => !escluse.has(voce.id));
 
   async function esporta(): Promise<void> {

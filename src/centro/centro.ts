@@ -1084,6 +1084,44 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     },
   );
 
+  // Il modulo «Modelli locali» delle Impostazioni (ADR 0072): il proprietario ne aggiunge uno da sé,
+  // senza scheda. L'ambiente lo prova, e la risposta arriva quando il server ha risposto o no.
+  app.post<{ Body: { nome: string; descrizione?: string; idAmbiente: string; comando: string; argomenti?: string[]; porta: number; modello: string; contesto: number; uscita?: number } }>(
+    "/api/modelli-locali",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["nome", "idAmbiente", "comando", "porta", "modello", "contesto"],
+          additionalProperties: false,
+          properties: {
+            nome: { type: "string", minLength: 1, maxLength: 64 },
+            descrizione: { type: "string", maxLength: 400 },
+            idAmbiente: { type: "string", minLength: 1, maxLength: 120 },
+            comando: { type: "string", minLength: 1, maxLength: 2000 },
+            argomenti: { type: "array", maxItems: 80, items: { type: "string", maxLength: 2000 } },
+            porta: { type: "integer" },
+            modello: { type: "string", minLength: 1, maxLength: 120 },
+            contesto: { type: "integer", minimum: 1024 },
+            uscita: { type: "integer", minimum: 1024 },
+          },
+        },
+      },
+    },
+    async (richiesta, risposta) => {
+      if (opzioni.estensioni === undefined) return risposta.code(404).send({ errore: "In questa installazione le estensioni non ci sono." });
+      const { nome, descrizione, idAmbiente, comando, argomenti, porta, modello, contesto, uscita } = richiesta.body;
+      const esito = await opzioni.estensioni.aggiungiModelloLocale({
+        nome,
+        descrizione: descrizione ?? "",
+        idAmbiente,
+        definizione: { tipo: "modello-locale", comando, argomenti: argomenti ?? [], variabili: {}, porta, modello, contesto, uscita: uscita ?? Math.min(16_000, Math.floor(contesto / 2)), impegni: ["medium"] },
+      });
+      if ("motivo" in esito && !("stato" in esito)) return risposta.code(409).send({ errore: esito.motivo });
+      return rispostaAccensione(esito, risposta);
+    },
+  );
+
   // Un modello locale in rete (ADR 0053): con un indirizzo lo usano anche le conversazioni degli altri
   // ambienti, raggiungendolo lì; senza, torna solo per la sua macchina.
   app.post<{ Params: { id: string; idAmbiente: string }; Body: { indirizzo: string | null } }>(

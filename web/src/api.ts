@@ -363,6 +363,20 @@ export async function accendiEstensione(
   return dati as { stato: "accesa" | "spenta" | "non-partita"; motivo?: string };
 }
 
+/** Aggiunge un modello locale dal modulo delle Impostazioni (ADR 0072): l'ambiente lo prova prima. */
+export async function aggiungiModelloLocale(modello: {
+  nome: string;
+  descrizione?: string;
+  idAmbiente: string;
+  comando: string;
+  argomenti: string[];
+  porta: number;
+  modello: string;
+  contesto: number;
+}): Promise<{ stato: "accesa" | "non-partita"; motivo?: string }> {
+  return (await chiama("POST", "/api/modelli-locali", modello)) as { stato: "accesa" | "non-partita"; motivo?: string };
+}
+
 /** Toglie un'estensione dall'elenco: si spegne in ogni ambiente. */
 export async function rimuoviEstensione(id: string): Promise<void> {
   await chiama("POST", `/api/estensioni/${encodeURIComponent(id)}/rimozione`);

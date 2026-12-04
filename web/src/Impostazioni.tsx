@@ -19,6 +19,7 @@ import { SezioneHttps } from "./Https.tsx";
 import { frammentoDi } from "./vista.ts";
 import { SezioneCopiaDiSicurezza } from "./CopiaDiSicurezza.tsx";
 import { SezioneDesktop } from "./Desktop.tsx";
+import { SezioneModelliLocali } from "./ModelliLocali.tsx";
 
 /** Ogni quanto si guarda se un accesso a Codex si è concluso sul sito. */
 const OGNI_MS = 3000;
@@ -121,6 +122,7 @@ export function PaginaImpostazioni({ menu }: { menu: ReactNode }): ReactNode {
               </>
             )}
           </section>
+          <SezioneModelliLocali />
           <section aria-labelledby="titolo-accessi">
             <h2 id="titolo-accessi">Accessi</h2>
             <p className="tenue">

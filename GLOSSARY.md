@@ -389,7 +389,7 @@ Un tema, delle pagine e dei pulsanti che cambiano l'aspetto di Shinka o le aggiu
 _Avoid_: plugin dell'interfaccia, widget, skin
 
 **Modello locale**:
-Un modello che gira su una macchina del proprietario, con un server che parla come l'API di Anthropic (per esempio Qwen con llama-server): è un'estensione di Shinka, il nodo lo accende quando una conversazione lo sceglie e lo spegne dopo dieci minuti fermo. Messo in rete dal proprietario, lo usano anche la Home e i progetti degli altri ambienti, con una chiave che Shinka tiene per sé.
+Un modello che gira su una macchina del proprietario, con un server che parla come l'API di Anthropic (per esempio Qwen con llama-server): il nodo lo accende quando una conversazione lo sceglie e lo spegne dopo dieci minuti fermo. Il proprietario lo vede e lo aggiunge nelle Impostazioni, accanto a Claude e a Codex; nel registro del centro è una voce dell'elenco delle estensioni (ADR 0072). Messo in rete dal proprietario, lo usano anche la Home e i progetti degli altri ambienti, con una chiave che Shinka tiene per sé.
 _Avoid_: LLM locale, modello offline
 
 **Cartella collegata** (di un progetto):

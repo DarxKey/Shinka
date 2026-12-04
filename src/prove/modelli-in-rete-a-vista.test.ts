@@ -1,6 +1,6 @@
 /**
- * Prova a vista dei modelli locali in rete (ADR 0053), in un browser vero: nella pagina Estensioni,
- * sotto un modello acceso su un nodo, la casella «In rete» con l'indirizzo del nodo già scritto, e la
+ * Prova a vista dei modelli locali in rete (ADR 0053), in un browser vero: nelle Impostazioni, tra i
+ * modelli locali (ADR 0072), sotto un modello acceso su un nodo, la casella «In rete» con l'indirizzo del nodo già scritto, e la
  * regola del firewall per Windows. Si salta dove manca il browser o l'interfaccia costruita.
  */
 
@@ -23,7 +23,7 @@ const salta =
       ? "l'interfaccia non è costruita"
       : false;
 
-test("un modello locale acceso su un nodo si mette in rete dalla pagina Estensioni", { skip: salta, timeout: 120_000 }, async (t) => {
+test("un modello locale acceso su un nodo si mette in rete dalle Impostazioni, e nella pagina Estensioni non c'è", { skip: salta, timeout: 120_000 }, async (t) => {
   const banco = await allestisci(t, { cartellaWeb, estensioni: {} });
   const estensioni = banco.estensioni;
   assert.ok(estensioni !== undefined);
@@ -59,9 +59,14 @@ test("un modello locale acceso su un nodo si mette in rete dalla pagina Estensio
   await pagina.fill("#password", PASSWORD);
   await pagina.click('button[type="submit"]');
   await pagina.locator("form.scrittura textarea").waitFor();
+  // Tra le estensioni non compare più: è un modello.
   await pagina.goto(`${indirizzo}/#/estensioni`);
-  // Le schede sono chiuse: da chiusa dice dove è accesa, aperta mostra il resto.
-  await pagina.getByText("accesa in PC Windows").click();
+  await pagina.getByText("Ancora nessuna.").first().waitFor();
+  assert.equal(await pagina.getByText("qwen").count(), 0);
+  await pagina.goto(`${indirizzo}/#/impostazioni`);
+  const sezione = pagina.getByRole("region", { name: "Modelli locali" });
+  // Le schede sono chiuse: da chiusa dice dove è acceso, aperta mostra il resto.
+  await sezione.getByText("acceso in PC Windows").click();
 
   const casella = pagina.getByLabel("In rete: lo usano anche la Home e i progetti delle altre macchine");
   await casella.waitFor();
@@ -80,4 +85,23 @@ test("un modello locale acceso su un nodo si mette in rete dalla pagina Estensio
 
   await casella.click();
   await finche(() => estensioni.modelliInRete().length === 0, "il modello esce dalla rete");
+
+  // Dal modulo se ne aggiunge un altro, senza scheda: l'ambiente lo prova e compare nell'elenco.
+  const altra = createServer();
+  await new Promise<void>((fatto) => altra.listen(0, "127.0.0.1", fatto));
+  const portaNuova = (altra.address() as AddressInfo).port;
+  await new Promise<void>((fatto) => altra.close(() => fatto()));
+  await sezione.getByText("Aggiungi un modello locale").click();
+  await sezione.getByLabel("Nome in Shinka").fill("gemma");
+  await sezione.getByLabel("Ambiente in cui gira").selectOption({ label: "PC Windows" });
+  await sezione.getByLabel("Programma del server, con il percorso completo").fill(process.execPath);
+  await sezione.getByLabel("Argomenti, uno per riga").fill(`${programma}\n--port\n${portaNuova}`);
+  await sezione.getByLabel("Porta su cui ascolta").fill(String(portaNuova));
+  await sezione.getByLabel(/Nome del modello per il server/).fill("gemma-prova");
+  await sezione.getByLabel(/Contesto del server/).fill("32768");
+  await sezione.getByRole("button", { name: "Prova e aggiungi" }).click();
+  await sezione.getByRole("status").filter({ hasText: "«gemma» è partito ed è nell'elenco." }).waitFor();
+  await sezione.getByText("acceso in PC Windows").nth(1).waitFor();
+  assert.deepEqual(estensioni.stato().estensioni.map((una) => una.nome), ["gemma", "qwen"]);
+  if (process.env.SHINKA_PROVA_IMMAGINI !== undefined) await pagina.screenshot({ path: join(process.env.SHINKA_PROVA_IMMAGINI, "modelli-locali.png"), fullPage: true });
 });
