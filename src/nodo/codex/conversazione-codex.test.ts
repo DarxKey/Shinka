@@ -466,7 +466,9 @@ test("un thread ripreso con gli stessi strumenti si riprende; con strumenti camb
   prima.conversazione.invia("Ciao");
   await finche(() => prima.eventi.some((evento) => evento.tipo === "turno-concluso"), "il primo turno finisce");
   const nato = prima.sessioni.at(-1) ?? "";
-  assert.deepEqual(strumentiNelFile(nato), ["segreto"]);
+  // Accanto a quelli di Shinka ci sono sempre i tre dei comandi in sfondo (ADR 0073).
+  const IN_SFONDO = ["avvia_comando", "leggi_comando", "ferma_comando"];
+  assert.deepEqual(strumentiNelFile(nato), ["segreto", ...IN_SFONDO]);
   prima.conversazione.chiudi();
   // La sua storia, come la dirà Codex a chi la rilegge.
   writeFileSync(
@@ -488,7 +490,7 @@ test("un thread ripreso con gli stessi strumenti si riprende; con strumenti camb
   await finche(() => dopo.sessioni.length === 1, "nasce il thread nuovo");
   const nuovo = dopo.sessioni[0] ?? "";
   assert.notEqual(nuovo, nato);
-  assert.deepEqual(strumentiNelFile(nuovo), ["segreto", "proponi_estensione_interfaccia"]);
+  assert.deepEqual(strumentiNelFile(nuovo), ["segreto", "proponi_estensione_interfaccia", ...IN_SFONDO]);
   assert.ok(dopo.eventi.some((evento) => evento.tipo === "nota" && /strumenti di Shinka sono cambiati/.test(evento.testo)));
   // Gli ultimi scambi sono già nella storia del thread nuovo: non si perdono se la conversazione si chiude.
   await finche(() => existsSync(join(sessioniDiCodex, "iniettati.json")), "gli ultimi scambi entrano nel thread nuovo");
@@ -497,4 +499,20 @@ test("un thread ripreso con gli stessi strumenti si riprende; con strumenti camb
   const nota = iniettati[0]?.items[0]?.content[0]?.text ?? "";
   assert.match(nota, /thread nuovo di Codex, perché gli strumenti di Shinka sono cambiati/);
   assert.match(nota, /Proprietario: Ricordati la parola mela\.[\s\S]*Codex: Ricordata\./);
+});
+
+test("un comando in sfondo va avanti dopo il turno, e quando finisce Shinka lo dice a Codex, che riprende (ADR 0073)", async (t) => {
+  const { conversazione, eventi } = apri(t, { permessi: "chiedi" });
+  conversazione.invia("Lancia il lavoro in sfondo");
+  // Avviare chiede il consenso, come un comando.
+  await finche(() => eventi.some((evento) => evento.tipo === "permesso-richiesto"), "il consenso è chiesto");
+  assert.partialDeepStrictEqual(eventi.find((evento) => evento.tipo === "permesso-richiesto"), { strumento: "mcp__sfondo__avvia_comando", ingresso: { descrizione: "Scarica il file" } });
+  conversazione.decidiPermesso("b1", "approvato");
+  await finche(() => eventi.some((evento) => evento.tipo === "turno-concluso"), "il turno finisce con il comando ancora in corso");
+  const testi = (): string[] => eventi.flatMap((evento) => (evento.tipo === "testo-concluso" ? [evento.testo] : []));
+  assert.match(testi().at(-1) ?? "", /^Avviato: Avviato in sfondo come s1\./);
+  // Finito il comando, senza che il proprietario scriva nulla, parte un turno nuovo con l'esito.
+  await finche(() => eventi.filter((evento) => evento.tipo === "turno-concluso").length === 2, "Codex riprende da solo");
+  assert.deepEqual(eventi.find((evento) => evento.tipo === "nota"), { tipo: "nota", testo: "Il comando in sfondo «Scarica il file» è finito: la conversazione riprende da sola." });
+  assert.match(testi().at(-1) ?? "", /^Ho saputo: \[Shinka\] Il comando in sfondo s1 \(«Scarica il file»\) è finito con codice di uscita 0/);
 });

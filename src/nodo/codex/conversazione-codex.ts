@@ -6,7 +6,8 @@
  * Testo, ragionamento, azioni, permessi nei quattro modi, interruzione, ripresa, token, limiti
  * del piano, modelli ed effort; gli strumenti di Shinka e le domande; le funzioni della chat:
  * ripartire da un messaggio, un ramo, la domanda a parte, le modifiche dei turni, le cose da fare
- * e la compattazione (docs/motore-codex.md). Le attività in sfondo di Claude qui non ci sono.
+ * e la compattazione (docs/motore-codex.md). Al posto delle attività in sfondo di Claude ha i comandi
+ * in sfondo di Shinka (ADR 0073): quando uno finisce, Shinka glielo dice e lui riprende.
  */
 
 import { randomUUID } from "node:crypto";
@@ -34,6 +35,7 @@ import { improntaDegliStrumenti, StrumentiPerCodex, strumentiDelThread, type Spa
 import { ultimiScambi } from "../ultimi-scambi.ts";
 import type { Domanda, RispostaAlleDomande } from "../../protocollo/eventi.ts";
 import { limitiDi, TraduzioneCodex } from "./traduzione.ts";
+import { ComandiInSfondo, ISTRUZIONI_IN_SFONDO, messaggioDiFine, notaDiFine, SPAZIO_SFONDO, STRUMENTO_AVVIA, strumentiInSfondo } from "../in-sfondo.ts";
 
 const INATTIVITA_PREDEFINITA_MS = 15 * 60 * 1000;
 /** Quanto aspettare la risposta a una domanda a parte. */
@@ -205,6 +207,8 @@ export class ConversazioneCodex implements PortaConversazione {
   /** L'ultimo diff del turno in corso, e i file (assoluti) che le sue modifiche hanno toccato. */
   #diffDelTurno: string | undefined;
   readonly #toccati = new Set<string>();
+  /** I comandi che continuano dopo il turno: alla fine di ciascuno Codex riceve un messaggio e riprende. */
+  readonly #inSfondo: ComandiInSfondo;
 
   constructor(cfg: ConfigurazioneConversazione, opzioni: OpzioniCodex = {}) {
     this.#cfg = cfg;
@@ -215,6 +219,10 @@ export class ConversazioneCodex implements PortaConversazione {
     this.#impostazioni = cfg.impostazioni;
     this.#idThread = cfg.idSessione === "" ? undefined : cfg.idSessione;
     this.#domande = new DomandeInSospeso(cfg.alEvento);
+    this.#inSfondo = new ComandiInSfondo(cfg.cartella, (voce) => {
+      cfg.alEvento({ tipo: "nota", testo: notaDiFine(voce) });
+      this.istruisci(messaggioDiFine(voce));
+    });
   }
 
   rispondiDomande(idDomande: string, risposta: RispostaAlleDomande): boolean {
@@ -234,12 +242,12 @@ export class ConversazioneCodex implements PortaConversazione {
 
   /** Le estensioni sono cambiate: al prossimo messaggio il processo riparte con quelle nuove. */
   ricaricaEstensioni(): void {
-    if (!this.#inTurno) this.chiudi();
+    if (!this.#inTurno) this.#spegni();
   }
 
   #strumentiPronti(): Promise<StrumentiPerCodex> {
     if (this.#strumenti === undefined) {
-      const apertura = StrumentiPerCodex.apri(this.#cfg.strumentiNostri?.());
+      const apertura = StrumentiPerCodex.apri({ ...this.#cfg.strumentiNostri?.(), [SPAZIO_SFONDO]: strumentiInSfondo(this.#inSfondo) });
       this.#strumenti = apertura;
       // Se il collegamento non riesce, il prossimo messaggio riprova con strumenti nuovi.
       apertura.catch(() => {
@@ -583,7 +591,14 @@ export class ConversazioneCodex implements PortaConversazione {
     await cliente.richiedi("turn/interrupt", { threadId: this.#idThread, turnId: this.#turno }).catch(() => {});
   }
 
+  /** La conversazione si chiude davvero: con lei i suoi comandi in sfondo, come con Claude. */
   chiudi(): void {
+    this.#inSfondo.fermaTutti();
+    this.#spegni();
+  }
+
+  /** Spegne l'app-server, che riparte al prossimo messaggio: i comandi in sfondo vanno avanti. */
+  #spegni(): void {
     this.#disarmaInattivita();
     const cliente = this.#cliente;
     this.#cliente = undefined;
@@ -710,7 +725,7 @@ export class ConversazioneCodex implements PortaConversazione {
   #istruzioni(): string | undefined {
     const proprie = this.#cfg.istruzioni === "claude-code" ? this.#cfg.istruzioniAggiunte : typeof this.#cfg.istruzioni === "function" ? this.#cfg.istruzioni() : this.#cfg.istruzioni;
     const stile = this.#impostazioni.stile === undefined ? undefined : istruzioniDelloStile(this.#impostazioni.stile);
-    const tutte = [proprie, stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
+    const tutte = [proprie, ISTRUZIONI_IN_SFONDO, stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
     return tutte === "" ? undefined : tutte;
   }
 
@@ -895,6 +910,8 @@ export class ConversazioneCodex implements PortaConversazione {
     const completo = `mcp__${spazio}__${nome}`;
     const libero =
       this.#impostazioni.permessi === "senza-permessi" ||
+      // Leggere e fermare un comando in sfondo non chiede nulla: il consenso l'ha avuto l'avvio.
+      (spazio === SPAZIO_SFONDO && nome !== STRUMENTO_AVVIA) ||
       this.#cfg.strumentiSenzaRichiesta.includes(completo) ||
       this.#cfg.consenteDaSe?.(completo, argomenti, this.#impostazioni.permessi) === true;
     if (!libero && strumenti.ha(spazio, nome)) {
@@ -1039,7 +1056,7 @@ export class ConversazioneCodex implements PortaConversazione {
   #armaInattivita(): void {
     this.#disarmaInattivita();
     this.#timerInattivita = setTimeout(() => {
-      if (!this.#inTurno) this.chiudi();
+      if (!this.#inTurno) this.#spegni();
     }, this.#cfg.inattivitaMs ?? INATTIVITA_PREDEFINITA_MS);
     this.#timerInattivita.unref();
   }

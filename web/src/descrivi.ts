@@ -14,6 +14,7 @@ const CAMPI_DEI_COMANDI = new Map<string, "command" | "comando">([
   ["mcp__shinka__esegui_in_ambiente", "comando"],
   ["mcp__shinka__esegui_nella_collegata", "comando"],
   ["mcp__shinka__esegui_su_host", "comando"],
+  ["mcp__sfondo__avvia_comando", "comando"],
 ]);
 
 /** Il comando e la sua descrizione, se lo strumento esegue nella shell. */

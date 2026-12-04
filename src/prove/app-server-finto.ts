@@ -60,7 +60,7 @@ async function turno(threadId: string, idTurno: string, testo: string): Promise<
   notifica("item/reasoning/summaryTextDelta", { threadId, turnId: idTurno, itemId: "r1", delta: "Penso a ", summaryIndex: 0 });
   notifica("item/reasoning/summaryTextDelta", { threadId, turnId: idTurno, itemId: "r1", delta: "come rispondere.", summaryIndex: 0 });
   notifica("item/completed", { threadId, turnId: idTurno, item: { type: "reasoning", id: "r1", summary: [], content: [] } });
-  if (testo.includes("comando")) {
+  if (testo.includes("comando") && !testo.includes("in sfondo")) {
     const voce = { type: "commandExecution", id: "c1", command: "ls -la", cwd: "/progetto", status: "inProgress", aggregatedOutput: null, exitCode: null };
     notifica("item/started", { threadId, turnId: idTurno, item: voce });
     const decisione = (await chiedi("item/commandExecution/requestApproval", { threadId, turnId: idTurno, itemId: "c1", reason: "Serve elencare i file", command: "ls -la" })) as { decision?: string };
@@ -110,6 +110,13 @@ async function turno(threadId: string, idTurno: string, testo: string): Promise<
     const esito = (await chiedi("item/tool/call", { threadId, turnId: idTurno, callId: "s1", namespace: "shinka", tool: "segreto", arguments: { per: "prova" } })) as { contentItems?: { text?: string }[]; success?: boolean };
     notifica("item/completed", { threadId, turnId: idTurno, item: { ...voce, status: "completed", contentItems: esito.contentItems ?? [], success: esito.success ?? false } });
     detto = `Lo strumento ha detto: ${(esito.contentItems ?? []).map((parte) => parte.text).join(" ")}`;
+  }
+  if (testo.includes("[Shinka] Il comando in sfondo")) detto = `Ho saputo: ${testo.split("\n")[0]}`;
+  else if (testo.includes("lavoro in sfondo")) {
+    // Codex avvia un comando in sfondo con lo strumento di Shinka (ADR 0073): finisce dopo il turno.
+    const argomenti = { comando: `"${process.execPath}" -e "setTimeout(() => console.log('scaricato tutto'), 300)"`, descrizione: "Scarica il file" };
+    const esito = (await chiedi("item/tool/call", { threadId, turnId: idTurno, callId: "b1", namespace: "sfondo", tool: "avvia_comando", arguments: argomenti })) as { contentItems?: { text?: string }[] };
+    detto = `Avviato: ${(esito.contentItems ?? []).map((parte) => parte.text).join(" ")}`;
   }
   if (testo.includes("domanda")) {
     const risposte = (await chiedi("item/tool/requestUserInput", {
