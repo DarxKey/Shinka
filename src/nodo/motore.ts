@@ -101,6 +101,7 @@ class ConversazioneConMotore implements PortaConversazione {
   /** Un cambio di motore chiesto durante un turno: si fa quando il turno finisce. */
   #cambioRimandato = false;
   #sondaggioChiesto = false;
+  readonly #smettiDiAscoltare: () => void;
 
   constructor(cfg: ConfigurazioneConversazione, opzioni: OpzioniMotore) {
     this.#cfg = cfg;
@@ -112,6 +113,8 @@ class ConversazioneConMotore implements PortaConversazione {
     this.#sessioni = sessioni ?? { ultimo: this.#predefinito, sessioni: {} };
     this.#motore = this.#scelto();
     this.#interna = this.#apri(this.#configurazione(this.#motore), this.#motore);
+    // Un accesso cambiato (un motore collegato o scollegato) rifà il menu del modello anche qui.
+    this.#smettiDiAscoltare = this.#modelli.ascolta(() => this.#rileggiModelli());
     // Il motore è cambiato mentre la conversazione era chiusa: il passaggio si fa adesso.
     const ultimo = this.#sessioni.ultimo;
     if (ultimo !== this.#motore && this.#sessioni.sessioni[ultimo] !== undefined) {
@@ -196,6 +199,14 @@ class ConversazioneConMotore implements PortaConversazione {
   }
 
   /** La prima volta che il motore in uso dice i suoi modelli, si cercano quelli degli altri. */
+  /** Gli accessi sono cambiati: si sondano tutti i motori e si ridice l'elenco. */
+  #rileggiModelli(): void {
+    this.#sondaggioChiesto = true;
+    void Promise.all(MOTORI.map((motore) => this.#modelli.leggi(motore))).then(() => {
+      this.#cfg.alEvento({ tipo: "stato", stato: { motore: this.#motore, ...this.#elencoModelli() } });
+    });
+  }
+
   #sondaGliAltri(): void {
     if (this.#sondaggioChiesto) return;
     this.#sondaggioChiesto = true;
@@ -371,6 +382,7 @@ class ConversazioneConMotore implements PortaConversazione {
   }
 
   chiudi(): void {
+    this.#smettiDiAscoltare();
     this.#interna.chiudi();
   }
 

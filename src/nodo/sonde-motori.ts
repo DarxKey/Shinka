@@ -92,6 +92,7 @@ export class ModelliDeiMotori {
   readonly #sonda: SondaDeiModelli;
   readonly #noti = new Map<Motore, ModelloDisponibile[] | undefined>();
   readonly #inCorso = new Map<Motore, Promise<ModelloDisponibile[] | undefined>>();
+  readonly #ascoltatori = new Set<() => void>();
 
   constructor(sonda: SondaDeiModelli = sondaVera) {
     this.#sonda = sonda;
@@ -129,9 +130,19 @@ export class ModelliDeiMotori {
     return inCorso;
   }
 
-  /** Gli accessi sono cambiati: alla prossima occasione i motori si sondano di nuovo. */
+  /**
+   * Gli accessi sono cambiati: i motori si sondano di nuovo, e le conversazioni aperte lo sanno, per
+   * rifare il menu del modello. Senza, un motore appena collegato compariva solo nelle conversazioni nuove.
+   */
   dimentica(): void {
     this.#noti.clear();
+    for (const ascoltatore of this.#ascoltatori) ascoltatore();
+  }
+
+  /** Chiamato a ogni `dimentica`; restituisce come smettere. */
+  ascolta(ascoltatore: () => void): () => void {
+    this.#ascoltatori.add(ascoltatore);
+    return () => this.#ascoltatori.delete(ascoltatore);
   }
 }
 

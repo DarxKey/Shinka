@@ -86,7 +86,7 @@ function prepara(
       },
     },
   );
-  return { porta, aperte, eventi, sessioni, sondati };
+  return { porta, aperte, eventi, sessioni, sondati, modelli };
 }
 
 const attesa = () => new Promise((risolvi) => setImmediate(risolvi));
@@ -254,4 +254,27 @@ test("il predefinito vale per le conversazioni nuove: quelle già cominciate res
   assert.equal(cominciata.aperte[0]?.motore, "claude");
   const nuova = prepara({ permessi: "chiedi" }, undefined, "codex");
   assert.equal(nuova.aperte[0]?.motore, "codex");
+});
+
+test("collegato un motore, le conversazioni aperte rifanno il menu e lo mostrano", async () => {
+  const opus = { valore: "opus", nome: "Opus", descrizione: "" };
+  const neon = { valore: "gemini-4-neon", nome: "Gemini 4 Neon", descrizione: "" };
+  let geminiCollegato = false;
+  const { aperte, eventi, modelli } = prepara({ permessi: "chiedi" }, undefined, undefined, {
+    sonda: async (motore) => (motore === "claude" ? [opus] : motore === "gemini" && geminiCollegato ? [neon] : undefined),
+  });
+  aperte[0]?.cfg.alEvento({ tipo: "stato", stato: { modelli: [opus] } });
+  await attesa();
+  await attesa();
+  const ultimoElenco = (): string[] | undefined => {
+    const ultimo = eventi.filter((evento) => evento.tipo === "stato" && evento.stato.modelli !== undefined).at(-1);
+    return ultimo?.tipo === "stato" ? ultimo.stato.modelli?.map((modello) => `${modello.motore}:${modello.valore}`) : undefined;
+  };
+  assert.deepEqual(ultimoElenco(), ["claude:opus"]);
+  // Il proprietario collega Gemini dalla pagina Impostazioni: l'accesso cambia e i motori si dimenticano.
+  geminiCollegato = true;
+  modelli.dimentica();
+  await attesa();
+  await attesa();
+  assert.deepEqual(ultimoElenco(), ["claude:opus", "gemini:gemini-4-neon"]);
 });
