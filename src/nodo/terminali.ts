@@ -8,7 +8,9 @@
  */
 
 import { existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import {
+  CARTELLA_DELL_UTENTE,
   INATTIVITA_MASSIMA_MS,
   TERMINALI_MASSIMI,
   USCITA_DA_PARTE,
@@ -118,7 +120,9 @@ export class Terminali implements PortaTerminali {
   }
 
   async #apri(comando: Extract<ComandoTerminale, { tipo: "terminale-apri" }>): Promise<void> {
-    const { idTerminale, cartella, colonne, righe } = comando;
+    const { idTerminale, colonne, righe } = comando;
+    // Il terminale della Home non ha una cartella di progetto: parte da quella dell'utente.
+    const cartella = comando.cartella === CARTELLA_DELL_UTENTE ? homedir() : comando.cartella;
     // Senza un'accensione in corso non si aspetta: chi arriva subito dopo deve trovarla già segnata.
     const inCorso = this.#accensioni.get(idTerminale);
     if (inCorso !== undefined) await inCorso;
@@ -142,7 +146,7 @@ export class Terminali implements PortaTerminali {
       this.#riferisci({
         tipo: "terminale-chiuso",
         idTerminale,
-        motivo: `La cartella del progetto non c'è in questo ambiente: ${cartella}`,
+        motivo: `La cartella non c'è in questo ambiente: ${cartella}`,
       });
       return;
     }

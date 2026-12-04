@@ -13,7 +13,7 @@ import type {
   PortaTerminali,
   RiferitoTerminale,
 } from "../protocollo/terminale.ts";
-import { progettoDelTerminale, SCHEDE_MASSIME, terminaleDellaScheda } from "../protocollo/terminale.ts";
+import { ambienteDelTerminaleDellaHome, CARTELLA_DELL_UTENTE, progettoDelTerminale, SCHEDE_MASSIME, terminaleDellaHome, terminaleDellaScheda } from "../protocollo/terminale.ts";
 import { ID_AMBIENTE_DEL_CENTRO, type RegistroAmbienti } from "./ambienti.ts";
 import type { RegistroProgetti } from "./progetti.ts";
 
@@ -70,10 +70,29 @@ export class TerminaliDeiProgetti {
     }
   }
 
+  /** Dove vive un terminale: l'ambiente e la cartella da cui parte. Nulla se il suo progetto o il suo ambiente non c'è più. */
+  #dove(idTerminale: string): { idAmbiente: string; cartella: string } | undefined {
+    const dellaHome = ambienteDelTerminaleDellaHome(idTerminale);
+    if (dellaHome !== undefined) {
+      return this.#o.ambienti.stato().ambienti.some((uno) => uno.id === dellaHome) ? { idAmbiente: dellaHome, cartella: CARTELLA_DELL_UTENTE } : undefined;
+    }
+    const progetto = this.#o.progetti.trova(progettoDelTerminale(idTerminale));
+    return progetto === undefined ? undefined : { idAmbiente: progetto.idAmbiente, cartella: progetto.cartella };
+  }
+
+  /** Un browser si collega al terminale della Home in un ambiente (ADR 0074). Nulla se l'ambiente non esiste. */
+  collegaHome(idAmbiente: string, manda: (messaggio: DalTerminaleAlBrowser) => void): CollegamentoTerminale | undefined {
+    const idTerminale = terminaleDellaHome(idAmbiente);
+    return this.#dove(idTerminale) === undefined ? undefined : this.#collega(idTerminale, manda);
+  }
+
   /** Un browser si collega al terminale di una scheda di un progetto; la prima se non si dice. */
   collega(idProgetto: string, manda: (messaggio: DalTerminaleAlBrowser) => void, scheda = 1): CollegamentoTerminale | undefined {
     if (this.#o.progetti.trova(idProgetto) === undefined || !Number.isInteger(scheda) || scheda < 1 || scheda > SCHEDE_MASSIME) return undefined;
-    const idTerminale = terminaleDellaScheda(idProgetto, scheda);
+    return this.#collega(terminaleDellaScheda(idProgetto, scheda), manda);
+  }
+
+  #collega(idTerminale: string, manda: (messaggio: DalTerminaleAlBrowser) => void): CollegamentoTerminale {
     const spettatore: Spettatore = { manda, inAttesa: false, pronto: false };
     const insieme = this.#spettatori.get(idTerminale) ?? new Set<Spettatore>();
     insieme.add(spettatore);
@@ -88,15 +107,15 @@ export class TerminaliDeiProgetti {
   }
 
   #dalBrowser(idTerminale: string, spettatore: Spettatore, messaggio: DalBrowserAlTerminale): void {
-    const progetto = this.#o.progetti.trova(progettoDelTerminale(idTerminale));
-    if (progetto === undefined) {
-      spettatore.manda({ tipo: "chiuso", motivo: "Questo progetto non esiste più." });
+    const dove = this.#dove(idTerminale);
+    if (dove === undefined) {
+      spettatore.manda({ tipo: "chiuso", motivo: ambienteDelTerminaleDellaHome(idTerminale) === undefined ? "Questo progetto non esiste più." : "Questo ambiente non esiste più." });
       return;
     }
     const invia = (comando: ComandoTerminale): boolean =>
-      progetto.idAmbiente === ID_AMBIENTE_DEL_CENTRO
+      dove.idAmbiente === ID_AMBIENTE_DEL_CENTRO
         ? (this.#locale.esegui(comando), true)
-        : this.#o.ambienti.inviaAlNodo(progetto.idAmbiente, comando);
+        : this.#o.ambienti.inviaAlNodo(dove.idAmbiente, comando);
     switch (messaggio.tipo) {
       case "apri": {
         spettatore.pronto = false;
@@ -104,7 +123,7 @@ export class TerminaliDeiProgetti {
         const inviato = invia({
           tipo: "terminale-apri",
           idTerminale,
-          cartella: progetto.cartella,
+          cartella: dove.cartella,
           colonne: messaggio.colonne,
           righe: messaggio.righe,
         });
@@ -112,7 +131,7 @@ export class TerminaliDeiProgetti {
           spettatore.inAttesa = false;
           spettatore.manda({
             tipo: "chiuso",
-            motivo: "L'ambiente del progetto è spento. Se il terminale era acceso lo ritrovi quando l'ambiente torna attivo.",
+            motivo: "L'ambiente è spento. Se il terminale era acceso lo ritrovi quando l'ambiente torna attivo.",
           });
         }
         return;
@@ -132,8 +151,8 @@ export class TerminaliDeiProgetti {
   }
 
   #riferito(idAmbiente: string, messaggio: RiferitoTerminale): void {
-    // Un ambiente riferisce solo dei terminali dei propri progetti.
-    if (this.#o.progetti.trova(progettoDelTerminale(messaggio.idTerminale))?.idAmbiente !== idAmbiente) return;
+    // Un ambiente riferisce solo dei terminali dei propri progetti, e del suo terminale della Home.
+    if (this.#dove(messaggio.idTerminale)?.idAmbiente !== idAmbiente) return;
     const insieme = this.#spettatori.get(messaggio.idTerminale);
     if (insieme === undefined) return;
     for (const spettatore of insieme) {
@@ -161,7 +180,7 @@ export class TerminaliDeiProgetti {
   /** L'ambiente si è scollegato: il terminale resta acceso lì, ma da qui non si vede più. */
   #scollegato(idAmbiente: string): void {
     for (const [idTerminale, insieme] of this.#spettatori) {
-      if (this.#o.progetti.trova(progettoDelTerminale(idTerminale))?.idAmbiente !== idAmbiente) continue;
+      if (this.#dove(idTerminale)?.idAmbiente !== idAmbiente) continue;
       for (const spettatore of insieme) {
         if (!spettatore.pronto && !spettatore.inAttesa) continue;
         spettatore.pronto = false;

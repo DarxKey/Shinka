@@ -27,6 +27,28 @@ export function comandoDaEseguire(codice: string, linguaggio: string): string {
     .join("\n");
 }
 
+/** Il nome con cui il terminale della Home si fa trovare, al posto dell'identificativo di un progetto (ADR 0074). */
+export const TERMINALE_DELLA_HOME = "home";
+
+const CHIAVE_AMBIENTE_HOME = "shinka.home.terminale.ambiente";
+
+/** L'ambiente scelto per il terminale della Home, com'è ricordato in questo browser. */
+export function leggiAmbienteDelTerminale(): string | undefined {
+  try {
+    return window.localStorage.getItem(CHIAVE_AMBIENTE_HOME) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function scriviAmbienteDelTerminale(idAmbiente: string): void {
+  try {
+    window.localStorage.setItem(CHIAVE_AMBIENTE_HOME, idAmbiente);
+  } catch {
+    // Senza memoria del browser la scelta vale finché la pagina resta aperta.
+  }
+}
+
 type Ricevente = (testo: string) => void;
 const riceventi = new Map<string, Ricevente>();
 const inAttesa = new Map<string, { testo: string; risolvi: (riuscito: boolean) => void; scadenza: ReturnType<typeof setTimeout> }[]>();

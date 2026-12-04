@@ -2,9 +2,11 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { registraTerminale } from "./comandi-eseguibili.ts";
+import { leggiAmbienteDelTerminale, registraTerminale, scriviAmbienteDelTerminale, TERMINALE_DELLA_HOME } from "./comandi-eseguibili.ts";
+import { useQuadroCorrente } from "./Quadro.tsx";
+import { SeparatorePannello } from "./Pannello.tsx";
 import { SCHEDE_MASSIME, type DalBrowserAlTerminale, type DalTerminaleAlBrowser } from "../../src/protocollo/terminale.ts";
-import { indirizzoDelTerminale } from "./api.ts";
+import { indirizzoDelTerminale, indirizzoDelTerminaleDellaHome } from "./api.ts";
 import { conCtrl } from "./descrivi.ts";
 
 type Fase =
@@ -40,7 +42,20 @@ const TENTATIVI_DA_SOLI = 4;
  * Il terminale del progetto: una shell nella sua cartella, nel suo ambiente. Resta accesa quando
  * questa pagina si chiude: riaprendola si ritrova ciò che è uscito nel frattempo.
  */
-export function Terminale({ idProgetto, nomeAmbiente, scheda = 1, allaChiusura }: { idProgetto: string; nomeAmbiente: string; scheda?: number; allaChiusura?: () => void }): ReactNode {
+export function Terminale({
+  idProgetto,
+  nomeAmbiente,
+  scheda = 1,
+  allaChiusura,
+  dellaHome,
+}: {
+  idProgetto: string;
+  nomeAmbiente: string;
+  scheda?: number;
+  allaChiusura?: () => void;
+  /** Il terminale della Home in questo ambiente (ADR 0074): allora `idProgetto` è solo il nome con cui si fa trovare. */
+  dellaHome?: string;
+}): ReactNode {
   const schermo = useRef<HTMLDivElement>(null);
   const [fase, setFase] = useState<Fase>({ fase: "collegamento" });
   /** Ogni cambio riapre il collegamento da capo. */
@@ -72,7 +87,7 @@ export function Terminale({ idProgetto, nomeAmbiente, scheda = 1, allaChiusura }
     terminale.loadAddon(adatta);
     terminale.open(contenitore);
 
-    const socket = new WebSocket(indirizzoDelTerminale(idProgetto, scheda));
+    const socket = new WebSocket(dellaHome === undefined ? indirizzoDelTerminale(idProgetto, scheda) : indirizzoDelTerminaleDellaHome(dellaHome));
     let aperto = false;
     let dettoChiuso = false;
     let smontato = false;
@@ -174,7 +189,7 @@ export function Terminale({ idProgetto, nomeAmbiente, scheda = 1, allaChiusura }
       spegni.current = () => {};
       metti.current = () => {};
     };
-  }, [idProgetto, scheda, giro]);
+  }, [idProgetto, scheda, giro, dellaHome]);
 
   // La conferma di spegnimento si ritira da sola.
   useEffect(() => {
@@ -193,7 +208,7 @@ export function Terminale({ idProgetto, nomeAmbiente, scheda = 1, allaChiusura }
       <div className="terminale-barra">
         <span className="tenue">
           {fase.fase === "aperto"
-            ? `Shell in ${nomeAmbiente}, nella cartella del progetto`
+            ? `Shell in ${nomeAmbiente}, ${dellaHome === undefined ? "nella cartella del progetto" : "nella cartella dell'utente"}`
             : fase.fase === "collegamento"
               ? "Apro il terminale…"
               : fase.riprova
@@ -336,5 +351,52 @@ export function TerminaliDelProgetto({ idProgetto, nomeAmbiente }: { idProgetto:
       {/* Uno alla volta: tornando a una scheda la sua shell ridà ciò che è uscito nel frattempo. */}
       <Terminale key={attiva} idProgetto={idProgetto} nomeAmbiente={nomeAmbiente} scheda={attiva} {...(schede.length > 1 ? { allaChiusura: () => chiusa(attiva) } : {})} />
     </div>
+  );
+}
+
+/**
+ * Il terminale della Home (ADR 0074), accanto alla chat: una shell nell'ambiente scelto, dalla
+ * cartella dell'utente di quella macchina. Ogni ambiente ha la sua, che resta accesa cambiando ambiente.
+ */
+export function TerminaleDellaHome({ allaChiusura }: { allaChiusura: () => void }): ReactNode {
+  const quadro = useQuadroCorrente();
+  const ambienti = quadro.ambienti?.ambienti ?? [];
+  const [scelto, setScelto] = useState<string | undefined>(leggiAmbienteDelTerminale);
+  // L'ambiente ricordato, se c'è ancora; altrimenti quello del centro, o il primo attivo.
+  const ambiente = ambienti.find((uno) => uno.id === scelto) ?? ambienti.find((uno) => uno.delCentro) ?? ambienti.find((uno) => uno.attivo);
+  const pannello = useRef<HTMLElement>(null);
+  return (
+    <aside className="affianco" ref={pannello} aria-label="Terminale della Home">
+      <SeparatorePannello pannello={pannello} />
+      <header className="affianco-testata">
+        <label className="ambiente-del-terminale">
+          Terminale in{" "}
+          <select
+            value={ambiente?.id ?? ""}
+            onChange={(evento) => {
+              setScelto(evento.target.value);
+              scriviAmbienteDelTerminale(evento.target.value);
+            }}
+          >
+            {ambienti.map((uno) => (
+              <option key={uno.id} value={uno.id} disabled={!uno.attivo}>
+                {uno.nome}
+                {uno.attivo ? "" : " (spento)"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="discreto chiudi-affianco" aria-label="Chiudi il terminale e torna alla chat" onClick={allaChiusura}>
+          ×
+        </button>
+      </header>
+      <div className="affianco-corpo">
+        {ambiente === undefined ? (
+          <div className="vuota-di-pannello">Carico gli ambienti…</div>
+        ) : (
+          <Terminale key={ambiente.id} idProgetto={TERMINALE_DELLA_HOME} nomeAmbiente={ambiente.nome} dellaHome={ambiente.id} />
+        )}
+      </div>
+    </aside>
   );
 }

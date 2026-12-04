@@ -7759,3 +7759,18 @@ kbd {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 0.875rem;
 }
+
+/* Il terminale della Home (ADR 0074): in testata, l'ambiente in cui gira. */
+.ambiente-del-terminale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--tenue);
+}
+
+.ambiente-del-terminale select {
+  min-width: 0;
+  max-width: 16rem;
+}

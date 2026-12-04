@@ -8,10 +8,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useAspetto } from "./aspetto.ts";
 import { copia } from "./copia.ts";
-import { comandoDaEseguire, eUnComando, mandaAlTerminale } from "./comandi-eseguibili.ts";
+import { comandoDaEseguire, eUnComando, leggiAmbienteDelTerminale, mandaAlTerminale, TERMINALE_DELLA_HOME } from "./comandi-eseguibili.ts";
 import { useBaseDellaChat, useSolaLettura } from "./ContestoChat.ts";
 import { apriSchedaDelPannello } from "./apri-pannello.ts";
 import { useQuadroCorrente } from "./Quadro.tsx";
+import { eDellaHome } from "./api.ts";
 import { progettoDellaConversazione } from "../../src/protocollo/incarichi.ts";
 import { leggiRiquadro, LINGUAGGIO_RIQUADRO } from "../../src/protocollo/disegni.ts";
 
@@ -70,16 +71,24 @@ function PulsanteEsegui({ codice, linguaggio }: { codice: string; linguaggio: st
     return () => clearTimeout(sveglia);
   }, [fatto]);
   const codificato = /^\/api\/progetti\/([^/]+)$/.exec(base)?.[1];
-  if (solaLettura || codificato === undefined || !eUnComando(linguaggio)) return null;
-  const idProgetto = progettoDellaConversazione(decodeURIComponent(codificato));
-  const spento = quadro.progetti?.progetti.find((progetto) => progetto.id === idProgetto)?.condizione === "ambiente-spento";
+  // Nella Home il comando va nel suo terminale, nell'ambiente scelto lì (ADR 0074).
+  const nellaHome = eDellaHome(base);
+  if (solaLettura || (codificato === undefined && !nellaHome) || !eUnComando(linguaggio)) return null;
+  const idProgetto = codificato === undefined ? TERMINALE_DELLA_HOME : progettoDellaConversazione(decodeURIComponent(codificato));
+  const ambienti = quadro.ambienti?.ambienti ?? [];
+  const ambienteHome = ambienti.find((uno) => uno.id === leggiAmbienteDelTerminale()) ?? ambienti.find((uno) => uno.delCentro);
+  const spento = nellaHome ? ambienteHome?.attivo === false : quadro.progetti?.progetti.find((progetto) => progetto.id === idProgetto)?.condizione === "ambiente-spento";
   const etichetta = spento
-    ? "L'ambiente del progetto è spento: il terminale non si apre"
+    ? nellaHome
+      ? `L'ambiente «${ambienteHome?.nome ?? ""}» è spento: scegline un altro nel terminale della Home`
+      : "L'ambiente del progetto è spento: il terminale non si apre"
     : fatto === "lanciato"
       ? "Lanciato nel terminale"
       : fatto === "non-riuscito"
         ? "Il terminale non si è aperto"
-        : "Esegui nel terminale del progetto";
+        : nellaHome
+          ? `Esegui nel terminale della Home${ambienteHome === undefined ? "" : `, in ${ambienteHome.nome}`}`
+          : "Esegui nel terminale del progetto";
   return (
     <button
       type="button"

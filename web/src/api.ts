@@ -493,6 +493,12 @@ export async function scegliHttps(scelta: { attivo: boolean; nomi: string[]; rei
 }
 
 /** L'indirizzo del collegamento con il terminale di un progetto. */
+/** L'indirizzo del terminale della Home in un ambiente (ADR 0074). */
+export function indirizzoDelTerminaleDellaHome(idAmbiente: string): string {
+  const schema = window.location.protocol === "https:" ? "wss" : "ws";
+  return `${schema}://${window.location.host}${BASE_HOME}/terminale?ambiente=${encodeURIComponent(idAmbiente)}`;
+}
+
 export function indirizzoDelTerminale(idProgetto: string, scheda = 1): string {
   const schema = window.location.protocol === "https:" ? "wss" : "ws";
   return `${schema}://${window.location.host}${baseDelProgetto(idProgetto)}/terminale${scheda > 1 ? `?scheda=${scheda}` : ""}`;

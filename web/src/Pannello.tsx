@@ -10,6 +10,37 @@ import { PannelloProcessi } from "./PannelloProcessi.tsx";
 export { apriSchedaDelPannello, ascoltaAperturaDelPannello } from "./apri-pannello.ts";
 import type { FileDeiComandi } from "../../src/protocollo/modifiche.ts";
 
+/** Il pulsante in testata alla Home che apre e chiude il suo terminale (ADR 0074). */
+export function PulsanteTerminaleHome({ aperto, alClic }: { aperto: boolean; alClic: () => void }): ReactNode {
+  return (
+    <button
+      type="button"
+      className={aperto ? "discreto icona attiva secondario" : "discreto icona secondario"}
+      aria-label="Terminale della Home"
+      title="Terminale della Home: una shell in un ambiente a scelta"
+      aria-pressed={aperto}
+      onClick={alClic}
+    >
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+        <rect x="2" y="3.5" width="16" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M5.5 8l3 2.5-3 2.5M10.5 13h4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+// Il terminale porta con sé una libreria pesante: si carica solo quando lo si apre.
+const TerminaleHome = lazy(() => import("./Terminale.tsx").then((modulo) => ({ default: modulo.TerminaleDellaHome })));
+
+/** Il terminale della Home accanto alla chat, caricato quando lo si apre. */
+export function PannelloTerminaleHome({ allaChiusura }: { allaChiusura: () => void }): ReactNode {
+  return (
+    <Suspense fallback={<aside className="affianco"><div className="vuota-di-pannello">Apro il terminale…</div></aside>}>
+      <TerminaleHome allaChiusura={allaChiusura} />
+    </Suspense>
+  );
+}
+
 // Il terminale porta con sé una libreria pesante: si carica solo quando lo si apre.
 const Terminale = lazy(() => import("./Terminale.tsx").then((modulo) => ({ default: modulo.TerminaliDelProgetto })));
 
@@ -232,7 +263,7 @@ export function PannelloProgetto({
  * doppio clic si torna alla proporzione predefinita, e da tastiera la cambiano le frecce. La larghezza
  * si ricorda su questo dispositivo. Dove il pannello copre la chat il separatore non c'è.
  */
-function SeparatorePannello({ pannello }: { pannello: RefObject<HTMLElement | null> }): ReactNode {
+export function SeparatorePannello({ pannello }: { pannello: RefObject<HTMLElement | null> }): ReactNode {
   const [larghezza, setLarghezza] = useState<number>();
   const [massima, setMassima] = useState<number>();
   const contenitore = (): HTMLElement | null => pannello.current?.closest<HTMLElement>(".affiancati") ?? null;

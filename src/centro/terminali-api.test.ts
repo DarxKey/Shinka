@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
 import { test, type TestContext } from "node:test";
 import { allestisci, avviaNodoAccettato, finche, ID_NODO, type Banco } from "../prove/banco.ts";
 import type { DalBrowserAlTerminale, DalTerminaleAlBrowser } from "../protocollo/terminale.ts";
@@ -25,14 +26,15 @@ async function collega(
   t: TestContext,
   banco: Banco,
   idProgetto: string,
-  opzioni: { senzaSessione?: boolean; origine?: string; scheda?: number } = {},
+  opzioni: { senzaSessione?: boolean; origine?: string; scheda?: number; dellaHome?: string } = {},
 ): Promise<BrowserInProva> {
   const porta = await portaDelCentro(banco);
   const intestazioni: Record<string, string> = { origin: opzioni.origine ?? `http://127.0.0.1:${porta}` };
   if (opzioni.senzaSessione !== true) intestazioni.cookie = `${COOKIE_SESSIONE}=${await banco.entra()}`;
   // Il WebSocket di Node accetta le intestazioni, quello dei tipi del browser no.
   const Socket = WebSocket as unknown as new (indirizzo: string, opzioni: { headers: Record<string, string> }) => WebSocket;
-  const socket = new Socket(`ws://127.0.0.1:${porta}/api/progetti/${idProgetto}/terminale${opzioni.scheda === undefined ? "" : `?scheda=${opzioni.scheda}`}`, { headers: intestazioni });
+  const percorso = opzioni.dellaHome === undefined ? `/api/progetti/${idProgetto}/terminale${opzioni.scheda === undefined ? "" : `?scheda=${opzioni.scheda}`}` : `/api/home/terminale?ambiente=${opzioni.dellaHome}`;
+  const socket = new Socket(`ws://127.0.0.1:${porta}${percorso}`, { headers: intestazioni });
   const browser: BrowserInProva = {
     ricevuti: [],
     manda: (messaggio) => socket.send(JSON.stringify(messaggio)),
@@ -168,7 +170,7 @@ test("con l'ambiente spento il terminale dice perché non si apre", async (t) =>
   const browser = await collega(t, banco, progetto.id);
   browser.manda({ tipo: "apri", colonne: 80, righe: 24 });
   await finche(() => di(browser, "chiuso").length === 1, "il browser riceve il motivo");
-  assert.match(JSON.stringify(di(browser, "chiuso")[0]), /ambiente del progetto è spento/);
+  assert.match(JSON.stringify(di(browser, "chiuso")[0]), /ambiente è spento/);
 });
 
 test("il terminale si apre solo dall'interfaccia di Shinka, con la sessione del proprietario", async (t) => {
@@ -213,4 +215,37 @@ test("un progetto ha più terminali, uno per scheda, ciascuno con la sua shell",
   // Eliminando il progetto si spengono tutti.
   banco.terminali?.spegni(progetto);
   await finche(() => banco.shellLocali.every((shell) => shell.spenta), "le shell si spengono");
+});
+
+test("il terminale della Home si apre nell'ambiente scelto, dalla cartella dell'utente: uno per ambiente (ADR 0074)", async (t) => {
+  const banco = await allestisci(t);
+  const nodo = await avviaNodoAccettato(t, banco);
+
+  // Nell'ambiente del centro.
+  const alCentro = await collega(t, banco, "", { dellaHome: "centro" });
+  alCentro.manda({ tipo: "apri", colonne: 80, righe: 24 });
+  await finche(() => di(alCentro, "aperto").length === 1, "il terminale della Home si apre al centro");
+  assert.equal(banco.shellLocali[0]?.cartella, homedir());
+  alCentro.manda({ tipo: "scrivi", dati: "ls\r" });
+  await finche(() => banco.shellLocali[0]?.scritti.length === 1, "ciò che si scrive arriva alla shell");
+
+  // Su un nodo: un'altra shell, su quella macchina; quella del centro resta com'è.
+  const sulNodo = await collega(t, banco, "", { dellaHome: ID_NODO });
+  sulNodo.manda({ tipo: "apri", colonne: 80, righe: 24 });
+  await finche(() => di(sulNodo, "aperto").length === 1, "il terminale della Home si apre sul nodo");
+  assert.equal(nodo.shell[0]?.cartella, homedir());
+  nodo.shell[0]?.emetti("dal nodo\r\n");
+  await finche(() => di(sulNodo, "uscita").length === 1, "l'uscita del nodo torna al suo browser");
+  assert.equal(di(alCentro, "uscita").length, 0);
+  assert.equal(banco.shellLocali.length, 1);
+
+  // Chi torna ritrova la stessa shell, e un ambiente che non esiste non ha terminale.
+  await alCentro.chiudi();
+  const dinuovo = await collega(t, banco, "", { dellaHome: "centro" });
+  dinuovo.manda({ tipo: "apri", colonne: 80, righe: 24 });
+  await finche(() => di(dinuovo, "aperto").length === 1, "il terminale viene ritrovato");
+  assert.equal(banco.shellLocali.length, 1);
+  const sconosciuto = await collega(t, banco, "", { dellaHome: "non-esiste" });
+  await finche(() => sconosciuto.chiuso !== undefined, "l'ambiente sconosciuto viene rifiutato");
+  assert.equal(sconosciuto.chiuso, 1008);
 });

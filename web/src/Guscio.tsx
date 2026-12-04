@@ -21,7 +21,8 @@ import { Chat, type ComandoChat, type ProprietaChat } from "./Chat.tsx";
 import { condizioneInParole, giornoInBreve, skillNonViste } from "./descrivi.ts";
 import type { RichiestaAnteprima } from "./Anteprima.tsx";
 import { Laterale } from "./Laterale.tsx";
-import { ascoltaAperturaDelPannello, PannelloProgetto, PulsantiPannello, type Scheda } from "./Pannello.tsx";
+import { ascoltaAperturaDelPannello, PannelloProgetto, PannelloTerminaleHome, PulsanteTerminaleHome, PulsantiPannello, type Scheda } from "./Pannello.tsx";
+import { TERMINALE_DELLA_HOME } from "./comandi-eseguibili.ts";
 import type { TurnoModificato } from "./PannelloModifiche.tsx";
 import type { FileDeiComandi } from "../../src/protocollo/modifiche.ts";
 import { PaginaElaborati } from "./Elaborati.tsx";
@@ -122,7 +123,16 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
   // in cui è stato aperto, e passando a un altro si chiude.
   const [affianco, setAffianco] = useState<{ idProgetto: string; scheda: Scheda; turno?: string }>();
   // Una parte della pagina, come la scheda della sessione, può aprire il pannello su una scheda.
-  useEffect(() => ascoltaAperturaDelPannello((idProgetto, scheda) => setAffianco({ idProgetto, scheda })), []);
+  // Il terminale della Home, accanto alla sua chat (ADR 0074): lo apre il suo pulsante, o un ▶ in chat.
+  const [terminaleHome, setTerminaleHome] = useState(false);
+  useEffect(
+    () =>
+      ascoltaAperturaDelPannello((idProgetto, scheda) => {
+        if (idProgetto === TERMINALE_DELLA_HOME) setTerminaleHome(true);
+        else setAffianco({ idProgetto, scheda });
+      }),
+    [],
+  );
   // La conversazione affiancata, sugli schermi larghi: la scelta resta nel browser.
   const [affiancata, setAffiancataQui] = useState<Affiancata | undefined>(leggiAffiancata);
   const setAffiancata = useCallback((scelta: Affiancata | undefined) => {
@@ -319,6 +329,7 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
     const numero = chatScelta(undefined, chatHome);
     const base = baseDellaChatDellaHome(numero);
     contenuto = (
+      <div className={terminaleHome ? "affiancati aperto" : "affiancati"}>
       <Chat
           key={base}
           base={base}
@@ -337,6 +348,7 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
             <>
               <PulsanteNuovaChat aperte={chatHome} allApertura={(scelta) => scegliChat(undefined, scelta)} />
               {menuAffianca}
+              <PulsanteTerminaleHome aperto={terminaleHome} alClic={() => setTerminaleHome((aperto) => !aperto)} />
             </>
           }
           conPosizione
@@ -344,6 +356,8 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
           alApriProgetto={apriProgetto}
           allUscita={allUscita}
         />
+        {terminaleHome && <PannelloTerminaleHome allaChiusura={() => setTerminaleHome(false)} />}
+      </div>
     );
   } else if (vista.tipo === "argomento") {
     const argomento = quadro.argomenti?.archiviati.find((a) => a.id === vista.id);
@@ -472,7 +486,7 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
   }
 
   // La seconda conversazione, accanto: solo per la Home e i progetti, e non mentre il pannello del progetto è aperto.
-  const pannelloQui = vista.tipo === "progetto" && affianco?.idProgetto === vista.id;
+  const pannelloQui = (vista.tipo === "progetto" && affianco?.idProgetto === vista.id) || (vista.tipo === "home" && terminaleHome);
   let seconda: ReactNode;
   if (affiancata !== undefined && (vista.tipo === "home" || vista.tipo === "progetto") && !stessaConversazione(affiancata, vista) && !pannelloQui) {
     const chiudi = (

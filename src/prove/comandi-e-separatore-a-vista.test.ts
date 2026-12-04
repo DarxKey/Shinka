@@ -50,10 +50,19 @@ test("il ▶ di un comando lo lancia nel terminale del progetto, e il pannello s
   await pagina.click('button[type="submit"]');
   await pagina.locator("form.scrittura textarea").waitFor();
 
-  // Nella Home un comando non ha il ▶.
-  banco.home.emetti({ tipo: "testo-concluso", idTesto: "h1", testo: "```bash\nls\n```" });
+  // Nella Home il ▶ apre il terminale della Home, nell'ambiente del centro finché non se ne sceglie un altro (ADR 0074).
+  banco.home.emetti({ tipo: "testo-concluso", idTesto: "h1", testo: "```bash\nls -la\n```" });
   await pagina.locator(".blocco-codice").first().waitFor();
-  assert.equal(await pagina.locator(".testa-codice button.esegui").count(), 0);
+  await pagina.getByRole("button", { name: "Esegui nel terminale della Home, in Unraid" }).click();
+  const terminaleHome = pagina.getByRole("complementary", { name: "Terminale della Home" });
+  await terminaleHome.waitFor();
+  assert.equal(await terminaleHome.getByLabel("Terminale in").inputValue(), "centro");
+  await finche(() => banco.shellLocali.some((shell) => shell.scritti.join("").includes("ls -la\r")), "il comando arriva alla shell della Home, con Invio");
+  assert.equal(banco.shellLocali.length, 1);
+  if (cartellaImmagini !== undefined) await pagina.screenshot({ path: join(cartellaImmagini, "terminale-home.png") });
+  // Il pulsante in testata lo chiude e lo riapre: la shell è la stessa.
+  await pagina.getByRole("button", { name: "Terminale della Home" }).click();
+  await terminaleHome.waitFor({ state: "detached" });
 
   // Nel progetto: il ▶ c'è solo sul blocco di shell, accanto a Copia.
   await pagina.goto(`${indirizzo}/#/progetti/${progetto.id}`);

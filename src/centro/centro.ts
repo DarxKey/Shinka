@@ -2525,6 +2525,24 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     return { interrotto: true };
   });
 
+  // Il terminale della Home (ADR 0074): una shell nell'ambiente scelto, dalla cartella dell'utente.
+  // Uno per ambiente, e resta acceso come quelli dei progetti.
+  app.get<{ Querystring: { ambiente?: string } }>("/api/home/terminale", { websocket: true }, (socket, richiesta) => {
+    const collegamento = opzioni.terminali?.collegaHome(richiesta.query.ambiente ?? ID_AMBIENTE_DEL_CENTRO, (messaggio) => {
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(messaggio));
+    });
+    if (collegamento === undefined) {
+      socket.close(1008, "Terminale non disponibile.");
+      return;
+    }
+    socket.on("message", (dati) => {
+      const messaggio = leggiDalBrowser(dati.toString());
+      if (messaggio !== undefined) collegamento.ricevi(messaggio);
+    });
+    socket.on("close", () => collegamento.scollega());
+    socket.on("error", () => socket.close());
+  });
+
   // Il terminale del progetto: il browser lo apre, ci scrive e ne riceve l'uscita su un WebSocket.
   // Il terminale vive nell'ambiente del progetto e resta acceso quando questo collegamento si chiude.
   // Con ?scheda=N il terminale di un'altra scheda del progetto: ciascuna ha la sua shell.

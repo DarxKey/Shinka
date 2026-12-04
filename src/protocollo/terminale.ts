@@ -20,6 +20,24 @@ export function progettoDelTerminale(idTerminale: string): string {
   return idTerminale.replace(/~t\d+$/, "");
 }
 
+/**
+ * Il terminale della Home in un ambiente (ADR 0074): uno per ambiente, che non è di nessun progetto.
+ * Parte dalla cartella dell'utente di quella macchina.
+ */
+const PREFISSO_HOME = "home~";
+
+export function terminaleDellaHome(idAmbiente: string): string {
+  return `${PREFISSO_HOME}${idAmbiente}`;
+}
+
+/** L'ambiente di un terminale della Home, o nulla se il terminale è di un progetto. */
+export function ambienteDelTerminaleDellaHome(idTerminale: string): string | undefined {
+  return idTerminale.startsWith(PREFISSO_HOME) ? idTerminale.slice(PREFISSO_HOME.length) : undefined;
+}
+
+/** Al posto della cartella: la cartella dell'utente di quell'ambiente. */
+export const CARTELLA_DELL_UTENTE = "~";
+
 /** Le misure che un terminale può avere. */
 export const COLONNE_MASSIME = 500;
 export const RIGHE_MASSIME = 300;
