@@ -703,17 +703,13 @@ function EstensioniDellInterfaccia(): ReactNode {
       ) : (
         <ul className="credenziali-vault">
           {elenco.map((una) => (
-            <li key={una.id} className="estensione-interfaccia">
-              <div className="riga-ambiente">
-                <span className="nome">{una.nome}</span>
-                <span className="stato">{una.accesa ? "accesa" : "spenta"}</span>
-                <button type="button" className="discreto piccolo" disabled={inCorso !== undefined} onClick={() => void fai(una.id, () => accendiInterfaccia(una.id, !una.accesa))}>
-                  {una.accesa ? "Spegni" : "Accendi"}
-                </button>
-                <button type="button" className="discreto piccolo" disabled={inCorso !== undefined} onClick={() => void fai(una.id, () => togliInterfaccia(una.id))}>
-                  Togli
-                </button>
-              </div>
+            <li key={una.id} className="credenziale-vault">
+              <details className="scheda-estensione">
+                <summary>
+                  <span className="nome-credenziale">{una.nome}</span>
+                  <span className={una.accesa ? "stato-estensione accesa" : "stato-estensione"}>{una.accesa ? "accesa" : "spenta"}</span>
+                </summary>
+                <div className="corpo-scheda-estensione">
               <div>{una.descrizione}</div>
               <div className="tenue">
                 {[
@@ -726,6 +722,16 @@ function EstensioniDellInterfaccia(): ReactNode {
                   .filter((parte) => parte !== "")
                   .join(", ")}
               </div>
+                  <div className="pulsanti">
+                    <button type="button" className="discreto piccolo" disabled={inCorso !== undefined} onClick={() => void fai(una.id, () => accendiInterfaccia(una.id, !una.accesa))}>
+                      {una.accesa ? "Spegni" : "Accendi"}
+                    </button>
+                    <button type="button" className="discreto piccolo" disabled={inCorso !== undefined} onClick={() => void fai(una.id, () => togliInterfaccia(una.id))}>
+                      Togli
+                    </button>
+                  </div>
+                </div>
+              </details>
             </li>
           ))}
         </ul>
