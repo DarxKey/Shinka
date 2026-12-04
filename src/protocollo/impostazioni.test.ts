@@ -85,7 +85,8 @@ test("il motore si sceglie e torna al predefinito come il modello", () => {
   assert.deepEqual(applicaModifica(attuali, { motore: "codex", modello: null }), { motore: "codex", permessi: "chiedi" });
   assert.deepEqual(applicaModifica({ motore: "codex", permessi: "chiedi" }, { motore: null }), { permessi: "chiedi" });
   assert.deepEqual(leggiImpostazioni({ motore: "codex", permessi: "chiedi" }), { motore: "codex", permessi: "chiedi" });
-  assert.deepEqual(leggiImpostazioni({ motore: "gemini", permessi: "chiedi" }), { permessi: "chiedi" });
+  assert.deepEqual(leggiImpostazioni({ motore: "gemini", permessi: "chiedi" }), { motore: "gemini", permessi: "chiedi" });
+  assert.deepEqual(leggiImpostazioni({ motore: "mistral", permessi: "chiedi" }), { permessi: "chiedi" });
 });
 
 test("le cartelle in più: si scrivono per intero, valgono solo i percorsi completi, null le toglie, e si rileggono", () => {

@@ -33,7 +33,7 @@ test("il motore predefinito si sceglie, si salva tra i dati e torna a quello del
 
   const tornato = await chiama(banco, "PUT", "/api/impostazioni", { motore: null });
   assert.deepEqual(tornato.dati.motore, { variabile: "claude" });
-  assert.equal((await chiama(banco, "PUT", "/api/impostazioni", { motore: "gemini" })).stato, 400);
+  assert.equal((await chiama(banco, "PUT", "/api/impostazioni", { motore: "mistral" })).stato, 400);
 });
 
 test("gli accessi si chiedono all'ambiente del centro e a quelli dei nodi", async (t) => {
@@ -62,7 +62,7 @@ test("gli accessi si chiedono all'ambiente del centro e a quelli dei nodi", asyn
 
 test("richieste sbagliate e ambienti sconosciuti vengono rifiutati; un nodo che non conosce gli accessi lo dice", async (t) => {
   const banco = await allestisci(t);
-  for (const corpo of [{ tipo: "avvia", motore: "gemini" }, { tipo: "codice", motore: "claude", codice: "a\nb" }, { tipo: "rompi" }]) {
+  for (const corpo of [{ tipo: "avvia", motore: "mistral" }, { tipo: "codice", motore: "claude", codice: "a\nb" }, { tipo: "rompi" }]) {
     assert.equal((await chiama(banco, "POST", "/api/impostazioni/accessi/centro", corpo)).stato, 400, JSON.stringify(corpo));
   }
   assert.equal((await chiama(banco, "POST", "/api/impostazioni/accessi/mai-visto", { tipo: "stato" })).stato, 404);

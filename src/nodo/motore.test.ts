@@ -174,12 +174,13 @@ test("se il motore è cambiato a conversazione chiusa, il passaggio si fa alla r
   assert.ok(codex.ricevuti[0]?.startsWith("annota:"));
 });
 
-test("il menu ha i modelli di tutti e due i motori, ciascuno con il suo", async () => {
+test("il menu ha i modelli di tutti i motori, ciascuno con il suo", async () => {
   const { aperte, eventi, sondati } = prepara({ permessi: "chiedi" });
   aperte[0]?.cfg.alEvento({ tipo: "stato", stato: { modelli: [{ valore: "opus", nome: "Opus", descrizione: "" }] } });
   await attesa();
   await attesa();
-  assert.deepEqual(sondati, ["codex"]);
+  // Gemini si sonda come Codex; quella del banco non ha modelli, come un ambiente senza accesso.
+  assert.deepEqual(sondati, ["codex", "gemini"]);
   const ultimo = eventi.filter((evento) => evento.tipo === "stato").at(-1);
   assert.ok(ultimo?.tipo === "stato");
   assert.equal(ultimo.stato.motore, "claude");

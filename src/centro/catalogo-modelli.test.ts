@@ -20,7 +20,7 @@ test("la scheda di un progetto nuovo ha i modelli dell'ambiente scelto, e il mod
   const nodo = await avviaNodoAccettato(t, banco, {
     modelli: {
       leggi: async (motore) =>
-        motore === "claude" ? [{ valore: "sonnet", nome: "Sonnet", descrizione: "", impegni: ["low", "high"] }] : [{ valore: "gpt-6", nome: "GPT-6", descrizione: "" }],
+        motore === "claude" ? [{ valore: "sonnet", nome: "Sonnet", descrizione: "", impegni: ["low", "high"] }] : motore === "codex" ? [{ valore: "gpt-6", nome: "GPT-6", descrizione: "" }] : undefined,
     },
   });
   const cookies = { [COOKIE_SESSIONE]: await banco.entra() };

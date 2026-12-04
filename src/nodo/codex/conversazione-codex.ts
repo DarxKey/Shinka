@@ -1117,7 +1117,8 @@ export type { Motore };
 
 /** Il motore predefinito di questa installazione, finché non lo dicono le impostazioni: la variabile SHINKA_MOTORE. */
 export function motoreConfigurato(ambiente: NodeJS.ProcessEnv = process.env): Motore {
-  return ambiente.SHINKA_MOTORE?.trim().toLowerCase() === "codex" ? "codex" : "claude";
+  const scelto = ambiente.SHINKA_MOTORE?.trim().toLowerCase();
+  return scelto === "codex" || scelto === "gemini" ? scelto : "claude";
 }
 
 /** Per i tipi di chi riceve gli eventi. */

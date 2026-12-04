@@ -563,7 +563,7 @@ function definizioneIncarico(chiama: ChiamaStrumento) {
         .string()
         .max(200)
         .optional()
-        .describe("Solo se il proprietario ha chiesto un altro modello per questo incarico: il suo valore, come nell'elenco dei modelli; per Codex con \"codex:\" davanti."),
+        .describe("Solo se il proprietario ha chiesto un altro modello per questo incarico: il suo valore, come nell'elenco dei modelli; per Codex con \"codex:\" davanti, per Gemini con \"gemini:\"."),
       impegno: z.enum(IMPEGNI).optional().describe("Solo se il proprietario ha chiesto un altro impegno per questo incarico."),
     },
     async (argomenti) => esegui("affida_incarico", argomenti),

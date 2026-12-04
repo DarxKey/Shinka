@@ -82,7 +82,7 @@ export function PaginaImpostazioni({ menu }: { menu: ReactNode }): ReactNode {
             <section className="benvenuto" aria-labelledby="titolo-benvenuto">
               <h2 id="titolo-benvenuto">Benvenuto in Shinka</h2>
               <ol>
-                <li>Scegli il motore delle conversazioni nuove: Claude o Codex.</li>
+                <li>Scegli il motore delle conversazioni nuove: Claude, Codex o Gemini.</li>
                 <li>Negli accessi entra con l'abbonamento del motore scelto, almeno nell'ambiente del centro.</li>
                 <li>Dai un nome all'ambiente del centro.</li>
                 <li>
@@ -126,7 +126,7 @@ export function PaginaImpostazioni({ menu }: { menu: ReactNode }): ReactNode {
           <section aria-labelledby="titolo-accessi">
             <h2 id="titolo-accessi">Accessi</h2>
             <p className="tenue">
-              Ogni ambiente usa il suo accesso a Claude e a Codex: con l'abbonamento, non a consumo. L'accesso si fa sul sito di Anthropic o di OpenAI; qui
+              Ogni ambiente usa il suo accesso a Claude, a Codex e a Gemini: con l'abbonamento, non a consumo. L'accesso si fa sul sito di Anthropic, di OpenAI o di Google; qui
               non passa nessuna password.
             </p>
             {ambienti === undefined && errore === undefined && <p className="tenue">Controllo gli accessi negli ambienti…</p>}
@@ -262,6 +262,13 @@ function AccessoMotore({
         )}
       </div>
       {stato !== undefined && !stato.collegato && stato.motivo !== undefined && <p className="tenue">{stato.motivo}</p>}
+      {motore === "gemini" && inCorso === undefined && stato !== undefined && !stato.collegato && (
+        <p className="tenue">
+          {lavoro
+            ? "Al primo accesso Shinka scarica da Google il programma di Gemini (Antigravity CLI, quasi 300 MB): può volerci qualche minuto."
+            : "Con l'abbonamento Google AI. Le regole di Google sull'uso dell'abbonamento dentro programmi di altri, come Shinka, non sono del tutto chiare: chi le viola rischia la sospensione dell'accesso ad Antigravity."}
+        </p>
+      )}
       {conferma && (
         <div className="conferma-uscita" role="alertdialog" aria-label={`Uscire da ${NOMI_MOTORI[motore]}`}>
           <p>
@@ -298,7 +305,7 @@ function AccessoInCorsoVisto({
   chiedi: (richiesta: Parameters<typeof chiediAccessi>[1]) => void;
 }): ReactNode {
   const [codice, setCodice] = useState("");
-  const sito = accesso.motore === "codex" ? "OpenAI" : "Anthropic";
+  const sito = accesso.motore === "codex" ? "OpenAI" : accesso.motore === "gemini" ? "Google" : "Anthropic";
   return (
     <div className="accesso-in-corso">
       {accesso.chiedeCodice ? (

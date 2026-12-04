@@ -1,6 +1,6 @@
 /**
  * Quali modelli ha un motore in questo ambiente, senza aprire una conversazione: per il menu del
- * modello, che mostra quelli di Claude e di Codex insieme (ADR 0030). Un motore senza accesso
+ * modello, che mostra quelli di Claude, di Codex e di Gemini insieme (ADR 0030, ADR 0075). Un motore senza accesso
  * (nessun abbonamento collegato) non ha modelli: nel menu non compare.
  *
  * Le sonde non spendono nulla: avviano il programma del motore, gli chiedono l'elenco e lo chiudono.
@@ -12,11 +12,14 @@ import { ambientePerHarness, fonteConfigurata } from "../harness/autenticazione.
 import { MOTORI, type ModelloDisponibile, type Motore } from "../protocollo/impostazioni.ts";
 import { ClienteAppServer } from "./codex/cliente.ts";
 import { modelliDiCodex } from "./codex/conversazione-codex.ts";
+import { ClienteAcp } from "./gemini/cliente.ts";
+import { programmaDiGemini } from "./gemini/programma.ts";
+import { modelliDiGemini } from "./gemini/traduzione.ts";
 
 /** I modelli di un motore; undefined se in questo ambiente il motore non ha un accesso. */
 export type SondaDeiModelli = (motore: Motore) => Promise<ModelloDisponibile[] | undefined>;
 
-export const sondaVera: SondaDeiModelli = (motore) => (motore === "codex" ? sondaCodex() : sondaClaude());
+export const sondaVera: SondaDeiModelli = (motore) => (motore === "codex" ? sondaCodex() : motore === "gemini" ? sondaGemini() : sondaClaude());
 
 async function sondaClaude(): Promise<ModelloDisponibile[] | undefined> {
   let lascia!: () => void;
@@ -60,6 +63,22 @@ async function sondaCodex(): Promise<ModelloDisponibile[] | undefined> {
     const conto = (await cliente.richiedi("account/read", {}, 20_000)) as { account?: unknown; requiresOpenaiAuth?: unknown };
     if ((conto.account === null || conto.account === undefined) && conto.requiresOpenaiAuth !== false) return undefined;
     return modelliDiCodex(await cliente.richiedi("model/list", {}, 20_000));
+  } finally {
+    cliente.chiudi();
+  }
+}
+
+/** Gemini: senza il programma, o senza accesso, non ha modelli. Una sessione vuota dice quali offre. */
+async function sondaGemini(): Promise<ModelloDisponibile[] | undefined> {
+  if (programmaDiGemini() === undefined) return undefined;
+  const cliente = await ClienteAcp.avvia({ cwd: tmpdir(), alNotificato: () => {}, allaRichiesta: async () => ({ errore: "Shinka sta solo leggendo i modelli." }), allaFine: () => {} });
+  try {
+    const sessione = (await cliente.richiedi("session/new", { cwd: tmpdir(), mcpServers: [] }, 60_000)) as { sessionId?: unknown; configOptions?: unknown };
+    if (typeof sessione.sessionId === "string") await cliente.richiedi("session/close", { sessionId: sessione.sessionId }, 10_000).catch(() => {});
+    const modelli = modelliDiGemini(sessione.configOptions);
+    return modelli.length === 0 ? undefined : modelli;
+  } catch {
+    return undefined;
   } finally {
     cliente.chiudi();
   }

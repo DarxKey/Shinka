@@ -1,5 +1,5 @@
 /**
- * Il motore di una conversazione: Claude Code oppure Codex, scelto per conversazione come il
+ * Il motore di una conversazione: Claude Code, Codex o Gemini, scelto per conversazione come il
  * modello (sezione 4.12, ADR 0030). Il resto di Shinka parla con la stessa porta della
  * conversazione e non sa quale motore ci sia dietro.
  *
@@ -27,6 +27,7 @@ import type { EsitoAnnullamento, VersioniDiUnFile } from "../protocollo/modifich
 import { leggiSessioni, scriviSessioni, type SessioniDeiMotori } from "../protocollo/sessioni.ts";
 import { ConversazioneCodex, motoreConfigurato } from "./codex/conversazione-codex.ts";
 import { Conversazione, type ConfigurazioneConversazione } from "./conversazione.ts";
+import { ConversazioneGemini } from "./gemini/conversazione-gemini.ts";
 import { modelliDeiMotori, type ModelliDeiMotori } from "./sonde-motori.ts";
 import { ultimiScambi } from "./ultimi-scambi.ts";
 
@@ -58,6 +59,7 @@ export function apriConversazione(cfg: ConfigurazioneConversazione, opzioni: Opz
 }
 
 function apriMotore(cfg: ConfigurazioneConversazione, motore: Motore): PortaConversazione {
+  if (motore === "gemini") return new ConversazioneGemini(cfg);
   return motore === "codex" ? new ConversazioneCodex(cfg) : new Conversazione(cfg);
 }
 

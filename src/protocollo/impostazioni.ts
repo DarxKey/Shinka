@@ -21,13 +21,14 @@ export const MODI_PERMESSI = ["chiedi", "modifiche-libere", "automatico", "senza
 export type ModoPermessi = (typeof MODI_PERMESSI)[number];
 
 /**
- * I motori che possono far lavorare una conversazione (sezione 4.12): Claude Code e Codex. Il
+ * I motori che possono far lavorare una conversazione (sezione 4.12): Claude Code, Codex e Gemini
+ * con Antigravity CLI (ADR 0075). Il
  * motore si sceglie per conversazione, come il modello.
  */
-export const MOTORI = ["claude", "codex"] as const;
+export const MOTORI = ["claude", "codex", "gemini"] as const;
 export type Motore = (typeof MOTORI)[number];
 
-export const NOMI_MOTORI: Record<Motore, string> = { claude: "Claude", codex: "Codex" };
+export const NOMI_MOTORI: Record<Motore, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
 
 export function eMotore(valore: unknown): valore is Motore {
   return MOTORI.includes(valore as Motore);

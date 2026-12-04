@@ -16,6 +16,8 @@ export interface PortaAccessi {
 /** Lo stato di un ambiente si chiede in fretta; un codice incollato aspetta che Claude Code concluda. */
 const ATTESA_STATO_MS = 30_000;
 const ATTESA_AZIONE_MS = 90_000;
+/** Il primo accesso a Gemini scarica prima Antigravity CLI, che pesa quasi 300 MB (ADR 0075). */
+const ATTESA_SCARICO_MS = 10 * 60_000;
 
 interface InAttesa {
   idAmbiente: string;
@@ -42,7 +44,7 @@ export class AccessiNegliAmbienti {
       const scadenza = setTimeout(() => {
         this.#inAttesa.delete(idRichiesta);
         risolvi({ motivo: "L'ambiente non ha risposto: se il suo nodo è di una versione precedente non conosce gli accessi, e va aggiornato." });
-      }, richiesta.tipo === "stato" ? ATTESA_STATO_MS : ATTESA_AZIONE_MS);
+      }, richiesta.tipo === "stato" ? ATTESA_STATO_MS : richiesta.tipo === "avvia" && richiesta.motore === "gemini" ? ATTESA_SCARICO_MS : ATTESA_AZIONE_MS);
       this.#inAttesa.set(idRichiesta, { idAmbiente, risolvi, scadenza });
       if (!this.#ambienti.inviaAlNodo(idAmbiente, { tipo: "accessi", idRichiesta, richiesta })) {
         clearTimeout(scadenza);

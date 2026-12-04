@@ -16,15 +16,32 @@ function prepara(codexAccede = false) {
   const accessi = new AccessiDeiMotori({
     comandoClaude: [process.execPath, join(prove, "claude-finto.ts")],
     comandoCodex: [process.execPath, join(prove, "app-server-finto.ts")],
-    env: { ...process.env, FINTO_CLAUDE_ACCESSO: fileClaude, FINTO_CODEX_ACCESSO: fileCodex, ...(codexAccede ? { FINTO_CODEX_ACCEDE: "1" } : {}) },
+    comandoGemini: [process.execPath, join(prove, "acp-finto.ts")],
+    env: { ...process.env, FINTO_CLAUDE_ACCESSO: fileClaude, FINTO_CODEX_ACCESSO: fileCodex, FINTO_GEMINI_ACCESSO: join(cartella, "gemini"), ...(codexAccede ? { FINTO_CODEX_ACCEDE: "1" } : {}) },
     dopoIlCambio: () => cambi++,
   });
   return { accessi, fileClaude, fileCodex, cambi: () => cambi };
 }
 
-test("senza accessi i due motori risultano scollegati", async () => {
+test("senza accessi i tre motori risultano scollegati", async () => {
   const { accessi } = prepara();
-  assert.deepEqual(await accessi.esegui({ tipo: "stato" }), { accessi: { claude: { collegato: false }, codex: { collegato: false } } });
+  assert.deepEqual(await accessi.esegui({ tipo: "stato" }), { accessi: { claude: { collegato: false }, codex: { collegato: false }, gemini: { collegato: false } } });
+});
+
+test("Gemini: l'indirizzo della pagina di Google, poi il codice incollato; un codice sbagliato lo dice (ADR 0075)", async (t) => {
+  const { accessi, cambi } = prepara();
+  t.after(() => accessi.chiudi());
+  const avviato = await accessi.esegui({ tipo: "avvia", motore: "gemini" });
+  assert.deepEqual(avviato.inCorso, [{ motore: "gemini", indirizzo: "https://accounts.google.com/o/oauth2/auth?client_id=finto", chiedeCodice: true }]);
+  const sbagliato = await accessi.esegui({ tipo: "codice", motore: "gemini", codice: "codice-sbagliato" });
+  assert.equal(sbagliato.motivo, 'L\'accesso a Gemini non è riuscito: couldn\'t log in: token exchange failed: oauth2: "invalid_grant".');
+  assert.equal(sbagliato.inCorso, undefined);
+
+  await accessi.esegui({ tipo: "avvia", motore: "gemini" });
+  const giusto = await accessi.esegui({ tipo: "codice", motore: "gemini", codice: "codice-buono" });
+  assert.equal(giusto.motivo, undefined);
+  assert.deepEqual(giusto.accessi?.gemini, { collegato: true, descrizione: "Google AI" });
+  assert.equal(cambi(), 1);
 });
 
 test("Claude: l'indirizzo, poi il codice incollato; un codice sbagliato lo dice", async (t) => {

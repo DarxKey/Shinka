@@ -303,7 +303,7 @@ Il riquadro che si apre con Ctrl+K (⌘K) o con «Vai a…» nella barra lateral
 _Avoid_: command palette, launcher
 
 **Motore**:
-Ciò che fa lavorare una conversazione: Claude Code, attraverso il Claude Agent SDK, oppure Codex, attraverso il suo app-server, con l'abbonamento ChatGPT. Si sceglie per conversazione, nel menu del modello; l'installazione ha un motore predefinito. Cambiandolo, il motore nuovo riceve gli ultimi scambi (il **passaggio**), e ogni motore tiene la sua sessione.
+Ciò che fa lavorare una conversazione: Claude Code, attraverso il Claude Agent SDK; Codex, attraverso il suo app-server, con l'abbonamento ChatGPT; oppure Gemini, attraverso Antigravity CLI in modo ACP, con l'abbonamento Google AI (ADR 0075). Si sceglie per conversazione, nel menu del modello; l'installazione ha un motore predefinito. Cambiandolo, il motore nuovo riceve gli ultimi scambi (il **passaggio**), e ogni motore tiene la sua sessione.
 _Avoid_: harness (nei testi per il proprietario), backend, provider
 
 **Accesso** (di un motore):

@@ -383,7 +383,7 @@ function AggiungiAmbiente({
         </p>
         <p className="tenue">
           Poi qui compare la richiesta di collegamento: approvala solo se il codice è quello che il comando ha scritto. Gli accessi di
-          Claude o Codex per quell'ambiente si fanno dalla pagina Impostazioni.
+          Claude, Codex o Gemini per quell'ambiente si fanno dalla pagina Impostazioni.
         </p>
       </div>
     );
