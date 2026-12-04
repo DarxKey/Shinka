@@ -92,6 +92,10 @@ for (const [nome, larghezza] of [["largo", 1280], ["telefono", 390]] as const) {
     await pagina.locator("form.scrittura textarea").waitFor();
     await pagina.goto(`${indirizzo}/#/impostazioni`);
     await pagina.getByRole("heading", { name: "Impostazioni" }).waitFor();
+    // Un'altra installazione: il fork per Docker e quello per Windows (ADR 0070).
+    const altra = pagina.locator("section", { has: pagina.getByRole("heading", { name: "Un'altra installazione" }) });
+    await altra.getByText("irm https://raw.githubusercontent.com/DarxKey/Shinka/main/installazione/windows/installa.ps1 | iex", { exact: true }).waitFor();
+    await altra.getByText(/Su un PC Windows, senza Docker/).waitFor();
 
     // Il motore delle conversazioni nuove: senza scelta vale quello dell'installazione.
     const radioCodex = pagina.getByRole("radio", { name: "Codex" });

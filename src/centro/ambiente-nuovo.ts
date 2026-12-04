@@ -279,6 +279,12 @@ export interface PacchettoDelNodo {
  */
 export async function pacchettoDelNodo(installata: string): Promise<PacchettoDelNodo> {
   const versione = await versioneDi(installata);
+  const voci = await fileDelNodo(installata);
+  return { nome: `shinka-nodo-${versione === undefined ? "senza-versione" : inBreve(versione)}.tar.gz`, dati: archivioTarGz(voci) };
+}
+
+/** I file con cui nasce un nodo, con i percorsi del pacchetto: `guardiano/…` e `shinka/…`. */
+export async function fileDelNodo(installata: string): Promise<VoceArchivio[]> {
   const voci: VoceArchivio[] = [];
   for (const percorso of await fileSotto(installata, "src/guardiano")) {
     voci.push({ percorso: `guardiano/${percorso.slice("src/guardiano/".length)}`, dati: await readFile(join(installata, percorso)) });
@@ -294,5 +300,5 @@ export async function pacchettoDelNodo(installata: string): Promise<PacchettoDel
     voci.push({ percorso: `shinka/${percorso}`, dati });
   }
   if (!voci.some((voce) => voce.percorso === "shinka/src/nodo/avvio.ts")) throw new Error("In questa versione manca il nodo.");
-  return { nome: `shinka-nodo-${versione === undefined ? "senza-versione" : inBreve(versione)}.tar.gz`, dati: archivioTarGz(voci) };
+  return voci;
 }

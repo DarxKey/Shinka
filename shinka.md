@@ -2,7 +2,7 @@
 
 ## Specifica funzionale e architetturale
 
-**Versione:** 2.33 | **Data:** 27 novembre 2026 | **Stato:** baseline concordata; l'avanzamento degli incrementi è in [STATO.md](STATO.md)
+**Versione:** 2.34 | **Data:** 4 dicembre 2026 | **Stato:** baseline concordata; l'avanzamento degli incrementi è in [STATO.md](STATO.md)
 
 Sostituisce la specifica "Atlas Agent 1.0", conservata in [archivio/atlas-agent-v1.md](archivio/atlas-agent-v1.md). I termini usati qui sono definiti in [GLOSSARY.md](GLOSSARY.md). Le decisioni di fondo sono motivate in [docs/adr/](docs/adr/). Lo stato dei lavori è in [STATO.md](STATO.md).
 
@@ -69,6 +69,8 @@ La versione 2.31 cambia ancora la regola del browser del PC: le azioni nel brows
 La versione 2.32 lascia raggiungere il centro da Internet a un nodo fuori casa senza pubblicare l'interfaccia: una porta solo per i nodi, che fa passare soltanto il loro collegamento cifrato, dove un nodo nuovo si presenta solo mentre c'è un invito aperto; i nodi ricevono dal centro l'indirizzo da Internet e lo usano quando quello di sempre non risponde. Sul collegamento dei nodi, anche attraverso un ponte, passano solo le loro rotte. Cambiano le sezioni 3 e 4.3; si aggiunge la prova A97. La scelta è del proprietario, del 25 novembre 2026, ed è motivata in [docs/adr/0065](docs/adr/0065-la-porta-solo-per-i-nodi.md).
 
 La versione 2.33 lascia che il nodo di un PC Windows giri come amministratore, se il proprietario lo sceglie per quell'ambiente e lo conferma sul PC con la richiesta di Windows; lo stato si vede nella pagina Ambienti e nell'elenco degli ambienti della Home. Cambia la sezione 4.3; si aggiunge la prova A98. La scelta è del proprietario, del 27 novembre 2026, ed è motivata in [docs/adr/0067](docs/adr/0067-il-nodo-windows-come-amministratore.md).
+
+La versione 2.34 lascia installare Shinka intera su un PC Windows, senza Docker: un comando di una riga mette sul PC il centro con la Home, il gateway e il nodo del PC, già accettato, con l'utente di Windows e l'avvio all'accesso; le versioni nuove arrivano dalla copia pubblica, come per un fork. Si aggiunge la prova A99. La scelta è del proprietario, del 4 dicembre 2026, ed è motivata in [docs/adr/0070](docs/adr/0070-shinka-intera-su-un-pc-windows.md).
 
 ## 1. Cos'è Shinka
 
@@ -503,6 +505,7 @@ Ogni incremento deve essere usabile e dimostrabile prima di passare al successiv
 | A96 | La Home fa un lavoro nel Chrome di PC ATES, con Chrome acceso per l'ambiente | Ogni azione nel browser chiede il consenso nella chat della Home, e parte solo con il sì; alla fine la Home riceve il risultato e la conversazione sul PC si chiude |
 | A97 | La porta solo per i nodi è aperta su Internet; PC ATES, fuori casa, non raggiunge l'indirizzo di sempre; qualcuno da Internet prova la porta | PC ATES si collega dall'indirizzo da Internet e lavora come a casa; chi prova la porta non vede pagine né API e non arriva all'entrata; un nodo sconosciuto, senza un invito aperto, non compare nemmeno tra le richieste |
 | A98 | Il proprietario accende «Come amministratore» per PC ATES e conferma sul PC; poi la Home ferma un servizio di sistema | Il nodo riparte come amministratore e lo resta dopo un riavvio del PC; la Home lo sa dall'elenco degli ambienti e il servizio si ferma, con il consenso del modo dei permessi; spenta la scelta, il nodo riparte come utente normale |
+| A99 | Su un PC Windows nuovo il proprietario lancia in PowerShell il comando dell'installazione per Windows, poi entra in Windows di nuovo | Centro, gateway e nodo partono da soli; nella pagina Ambienti compaiono l'ambiente della Home e quello del PC, collegato senza richiesta da approvare; un progetto nasce nell'ambiente del PC |
 
 ## 10. Regole per chi implementa
 

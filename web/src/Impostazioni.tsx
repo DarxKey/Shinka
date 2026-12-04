@@ -152,6 +152,11 @@ export function PaginaImpostazioni({ menu }: { menu: ReactNode }): ReactNode {
             </p>
             <code className="comando-fork">{COMANDO_FORK}</code>
             <p className="tenue">
+              Su un PC Windows, senza Docker, in un PowerShell: la Home e il vault girano lì con il tuo utente e partono all'accesso, e il PC compare già
+              collegato tra gli ambienti, pronto per i progetti.
+            </p>
+            <code className="comando-fork">{COMANDO_WINDOWS}</code>
+            <p className="tenue">
               Oppure il pacchetto di questa versione, senza sviluppo né aggiornamenti: dentro, LEGGIMI.md dice come si installa; per aggiornarla, se ne scarica
               uno nuovo.
             </p>
@@ -497,6 +502,8 @@ function CambioPassword(): ReactNode {
 
 /** Il comando che installa un fork della copia pubblica su un altro server (ADR 0059). */
 const COMANDO_FORK = "curl -fsSL https://raw.githubusercontent.com/DarxKey/Shinka/main/installazione/fork/installa.sh | bash";
+/** Lo stesso fork su un PC Windows, con il centro, il gateway e il nodo del PC (ADR 0070). */
+const COMANDO_WINDOWS = "irm https://raw.githubusercontent.com/DarxKey/Shinka/main/installazione/windows/installa.ps1 | iex";
 
 /** In un fork: da dove arrivano le versioni nuove, quante ce ne sono, e un controllo a richiesta. Altrove non c'è. */
 function SezioneOriginale(): ReactNode {

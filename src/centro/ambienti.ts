@@ -662,3 +662,30 @@ function difettoDi(presentazione: Presentazione): string | undefined {
   if (presentazione.idNodo === ID_AMBIENTE_DEL_CENTRO) return "Identificativo del nodo non valido.";
   return undefined;
 }
+
+/**
+ * Registra tra i nodi accettati quello che nasce sulla stessa macchina del centro, con l'installer
+ * per Windows (ADR 0070): lo prepara chi ha in mano la macchina, che è il proprietario, e il nodo
+ * entra senza chiedere il consenso. Si chiama a centro spento. Se c'è già, si aggiorna.
+ */
+export async function registraNodoDellaMacchina(
+  file: string,
+  nodo: { idNodo: string; segreto: string; nome: string; descrizione: string; sistema: string; radiceProgetti: string; indirizzoDelCentro: string },
+  ora: number = Date.now(),
+): Promise<void> {
+  const registrati = leggiRegistrati(file).filter((uno) => uno.id !== nodo.idNodo);
+  registrati.push({
+    id: nodo.idNodo,
+    nome: nodo.nome,
+    descrizione: nodo.descrizione,
+    sistema: nodo.sistema,
+    radiceProgetti: nodo.radiceProgetti,
+    improntaSegreto: improntaDelSegreto(nodo.segreto),
+    registratoIl: new Date(ora).toISOString(),
+    indirizzoDelCentro: nodo.indirizzoDelCentro,
+  });
+  await mkdir(dirname(file), { recursive: true });
+  const provvisorio = `${file}.${process.pid}.tmp`;
+  await writeFile(provvisorio, JSON.stringify(registrati, null, 2));
+  await rename(provvisorio, file);
+}
