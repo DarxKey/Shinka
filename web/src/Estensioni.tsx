@@ -195,42 +195,95 @@ export function PaginaEstensioni({ menu, stato, ambienti }: ProprietaPaginaEsten
       <div className="corpo-pagina">
         <div className="colonna-pagina">
           <p className="tenue">
-            Un'estensione è codice di terzi che dà strumenti in più alle conversazioni: un server MCP, locale o remoto,
-            oppure un plugin di Claude Code. La usano i progetti dell'ambiente in cui è accesa e, per l'ambiente del
-            centro, la Home; ogni sua azione chiede il consenso come le altre. Per aggiungerne una chiedila alla Home:
-            ti mostra una scheda, e nulla viene installato finché non la confermi.
+            Codice di terzi che dà strumenti in più alle conversazioni: server MCP, plugin di Claude Code, modelli locali. Per aggiungerne una
+            chiedila alla Home: ti mostra una scheda, e nulla viene installato finché non la confermi.
           </p>
           {stato === undefined ? (
             <p className="tenue">Carico…</p>
           ) : (
             <>
-              <h2 className="titolo-sezione">Nell'elenco di Shinka</h2>
-              {stato.estensioni.length === 0 ? (
-                <p className="tenue vuota">Ancora nessuna.</p>
-              ) : (
-                <ul className="credenziali-vault">
-                  {stato.estensioni.map((estensione) => (
-                    <VistaEstensione key={estensione.id} estensione={estensione} ambienti={elenco} />
-                  ))}
-                </ul>
-              )}
+              <Sezione id="elenco" titolo="Nell'elenco di Shinka" riassunto={quanteAccese(stato.estensioni.length, stato.estensioni.filter((una) => una.ambienti.some((dove) => dove.accesa)).length)} aperta>
+                <p className="tenue">
+                  Le usano i progetti dell'ambiente in cui sono accese e, per l'ambiente del centro, la Home; ogni loro azione chiede il consenso come le
+                  altre.
+                </p>
+                {stato.estensioni.length === 0 ? (
+                  <p className="tenue vuota">Ancora nessuna.</p>
+                ) : (
+                  <ul className="credenziali-vault">
+                    {stato.estensioni.map((estensione) => (
+                      <VistaEstensione key={estensione.id} estensione={estensione} ambienti={elenco} />
+                    ))}
+                  </ul>
+                )}
+              </Sezione>
               <EstensioniDellInterfaccia />
               <ScambioDiEstensioni stato={stato} ambienti={elenco} />
-              <h2 className="titolo-sezione">Già negli ambienti</h2>
-              <p className="tenue">
-                Ciò che hai installato per conto tuo in un ambiente, fuori da Shinka. I progetti di quell'ambiente lo usano
-                già; Shinka lo mostra e basta: non lo copia, non lo spegne e non lo toglie.
-              </p>
-              <ul className="credenziali-vault">
-                {elenco.map((ambiente) => (
-                  <GiaNellAmbiente key={ambiente.id} ambiente={ambiente} viste={stato.dellAmbiente[ambiente.id]} />
-                ))}
-              </ul>
+              <Sezione id="ambienti" titolo="Già negli ambienti" riassunto={elenco.length === 1 ? "un ambiente" : `${elenco.length} ambienti`}>
+                <p className="tenue">
+                  Ciò che hai installato per conto tuo in un ambiente, fuori da Shinka. I progetti di quell'ambiente lo usano già; Shinka lo mostra e basta:
+                  non lo copia, non lo spegne e non lo toglie.
+                </p>
+                <ul className="credenziali-vault">
+                  {elenco.map((ambiente) => (
+                    <GiaNellAmbiente key={ambiente.id} ambiente={ambiente} viste={stato.dellAmbiente[ambiente.id]} />
+                  ))}
+                </ul>
+              </Sezione>
             </>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+const CHIAVE_SEZIONI = "shinka.estensioni.sezioni";
+
+function sezioniRicordate(): Record<string, boolean> {
+  try {
+    const lette: unknown = JSON.parse(localStorage.getItem(CHIAVE_SEZIONI) ?? "{}");
+    return typeof lette === "object" && lette !== null ? (lette as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function quanteAccese(quante: number, accese: number): string {
+  if (quante === 0) return "nessuna";
+  return `${quante} · ${accese === 0 ? "nessuna accesa" : accese === 1 ? "una accesa" : `${accese} accese`}`;
+}
+
+/**
+ * Una sezione della pagina che si apre e si chiude: da chiusa mostra il titolo e un riassunto, così
+ * la pagina si legge a colpo d'occhio. Il browser ricorda come il proprietario l'ha lasciata.
+ */
+function Sezione({ id, titolo, riassunto, aperta = false, children }: { id: string; titolo: string; riassunto?: string; aperta?: boolean; children: ReactNode }): ReactNode {
+  const [eAperta, setAperta] = useState(() => sezioniRicordate()[id] ?? aperta);
+  return (
+    <section className="sezione-pagina" aria-labelledby={`titolo-${id}`}>
+      <details
+        open={eAperta}
+        onToggle={(evento) => {
+          const ora = evento.currentTarget.open;
+          if (ora === eAperta) return;
+          setAperta(ora);
+          try {
+            localStorage.setItem(CHIAVE_SEZIONI, JSON.stringify({ ...sezioniRicordate(), [id]: ora }));
+          } catch {
+            // Senza memoria del browser la sezione torna com'era alla prossima visita.
+          }
+        }}
+      >
+        <summary>
+          <h2 className="titolo-sezione" id={`titolo-${id}`}>
+            {titolo}
+          </h2>
+          {riassunto !== undefined && <span className="riassunto-sezione">{riassunto}</span>}
+        </summary>
+        <div className="corpo-sezione">{children}</div>
+      </details>
+    </section>
   );
 }
 
@@ -249,13 +302,19 @@ function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; amb
   }
 
   // Gli ambienti che ci sono, e quelli in cui era stata accesa e che non ci sono più.
+  const accese = ambienti.filter((uno) => estensione.ambienti.some((dove) => dove.idAmbiente === uno.id && dove.accesa)).map((uno) => uno.nome);
   const spariti = estensione.ambienti.filter((dove) => !ambienti.some((uno) => uno.id === dove.idAmbiente));
   return (
-    <li className="credenziale-vault estensione">
-      <div className="riga-credenziale">
-        <span className="nome-credenziale">{estensione.nome}</span>
-        <span className="tenue">{tipoInParole(estensione.definizione.tipo)}</span>
-      </div>
+    <li className="credenziale-vault">
+      <details className="scheda-estensione">
+        <summary>
+          <span className="nome-credenziale">{estensione.nome}</span>
+          <span className="tenue">{tipoInParole(estensione.definizione.tipo)}</span>
+          <span className={accese.length > 0 ? "stato-estensione accesa" : "stato-estensione"}>
+            {accese.length === 0 ? "spenta" : accese.length === 1 ? `accesa in ${accese[0]}` : `accesa in ${accese.length} ambienti`}
+          </span>
+        </summary>
+        <div className="estensione corpo-scheda-estensione">
       <p>{estensione.descrizione}</p>
       <Definizione estensione={estensione} />
       {estensione.definizione.tipo === "modello-locale" && <RispostaMassima id={estensione.id} uscita={estensione.definizione.uscita} contesto={estensione.definizione.contesto} />}
@@ -306,6 +365,8 @@ function VistaEstensione({ estensione, ambienti }: { estensione: Estensione; amb
           {errore}
         </p>
       )}
+        </div>
+      </details>
     </li>
   );
 }
@@ -537,10 +598,8 @@ function ScambioDiEstensioni({ stato, ambienti }: { stato: StatoEstensioni; ambi
   }
 
   return (
-    <section className="scambio-estensioni" aria-labelledby="titolo-scambio">
-      <h2 className="titolo-sezione" id="titolo-scambio">
-        Portale in un'altra Shinka
-      </h2>
+    <Sezione id="scambio" titolo="Portale in un'altra Shinka" riassunto="esporta e importa un file">
+      <div className="scambio-estensioni">
       <p className="tenue">
         Scarica un file con le estensioni che scegli, e caricalo nella pagina Estensioni dell'altra Shinka: lì ognuna arriva come scheda da confermare nella
         Home. Le chiavi del vault non viaggiano: il file dice solo quali servono.
@@ -610,7 +669,8 @@ function ScambioDiEstensioni({ stato, ambienti }: { stato: StatoEstensioni; ambi
           {errore}
         </p>
       )}
-    </section>
+      </div>
+    </Sezione>
   );
 }
 
@@ -633,8 +693,7 @@ function EstensioniDellInterfaccia(): ReactNode {
   }
 
   return (
-    <>
-      <h2 className="titolo-sezione">Dell'interfaccia</h2>
+    <Sezione id="interfaccia" titolo="Dell'interfaccia" riassunto={quanteAccese(elenco.length, elenco.filter((una) => una.accesa).length)} aperta>
       <p className="tenue">
         Temi, pagine e pulsanti che cambiano l'aspetto di Shinka o le aggiungono funzioni. Li scrive la Home quando glieli chiedi, e
         entrano solo se confermi la sua scheda. Se un tema rompe l'interfaccia, aprila con «?senza-estensioni» nell'indirizzo.
@@ -676,7 +735,7 @@ function EstensioniDellInterfaccia(): ReactNode {
           {errore}
         </p>
       )}
-    </>
+    </Sezione>
   );
 }
 

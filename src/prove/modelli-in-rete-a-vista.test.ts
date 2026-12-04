@@ -60,6 +60,8 @@ test("un modello locale acceso su un nodo si mette in rete dalla pagina Estensio
   await pagina.click('button[type="submit"]');
   await pagina.locator("form.scrittura textarea").waitFor();
   await pagina.goto(`${indirizzo}/#/estensioni`);
+  // Le schede sono chiuse: da chiusa dice dove è accesa, aperta mostra il resto.
+  await pagina.getByText("accesa in PC Windows").click();
 
   const casella = pagina.getByLabel("In rete: lo usano anche la Home e i progetti delle altre macchine");
   await casella.waitFor();

@@ -3497,13 +3497,84 @@ button.tasto.attivo {
   font-size: 0.875rem;
 }
 
-.credenziale-vault.estensione {
+.corpo-scheda-estensione {
   display: grid;
   gap: 8px;
+  padding-top: 4px;
 }
 
-.credenziale-vault.estensione p {
+.corpo-scheda-estensione p {
   margin: 0;
+}
+
+/* Una scheda chiusa dice nome, tipo e dove è accesa; il resto si legge aprendola. */
+.scheda-estensione > summary,
+.sezione-pagina > details > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.scheda-estensione > summary::-webkit-details-marker,
+.sezione-pagina > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.scheda-estensione > summary::before,
+.sezione-pagina > details > summary::before {
+  content: "›";
+  width: 12px;
+  color: var(--tenue);
+  text-align: center;
+  transition: transform 0.15s;
+}
+
+.scheda-estensione[open] > summary::before,
+.sezione-pagina > details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.stato-estensione {
+  margin-left: auto;
+  font-size: 0.875rem;
+  color: var(--tenue);
+}
+
+.stato-estensione.accesa {
+  color: var(--bene);
+}
+
+/* Le sezioni della pagina, che si aprono e si chiudono. */
+.sezione-pagina {
+  border-top: 1px solid var(--bordo);
+}
+
+.sezione-pagina .titolo-sezione {
+  margin: 0;
+}
+
+.riassunto-sezione {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  color: var(--tenue);
+}
+
+.corpo-sezione {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+}
+
+.corpo-sezione > p {
+  margin: 0;
+}
+
+.corpo-sezione .scambio-estensioni > .titolo-sezione {
+  margin-top: 16px;
 }
 
 .ambienti-estensione {

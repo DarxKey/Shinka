@@ -40,6 +40,7 @@ test("nella pagina Estensioni si scarica il file delle estensioni scelte, e cari
   await pagina.locator("form.scrittura textarea").waitFor();
   await pagina.goto(`${indirizzo}/#/estensioni`);
   const sezione = pagina.getByRole("region", { name: "Portale in un'altra Shinka" });
+  await sezione.getByRole("heading", { name: "Portale in un'altra Shinka" }).click();
   await sezione.getByLabel(/meteo/).waitFor();
   // Si toglie il tema: nel file resta solo meteo.
   await sezione.getByLabel(/orologio/).uncheck();
@@ -54,6 +55,7 @@ test("nella pagina Estensioni si scarica il file delle estensioni scelte, e cari
   if (foto !== undefined) {
     mkdirSync(foto, { recursive: true });
     await sezione.screenshot({ path: join(foto, "scambio-estensioni.png") });
+    await pagina.screenshot({ path: join(foto, "estensioni.png"), fullPage: true });
   }
 
   // Ricaricato: meteo è già nell'elenco con la stessa definizione, e la pagina lo dice; un file sbagliato pure.
