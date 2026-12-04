@@ -148,7 +148,8 @@ button.discreto {
 }
 
 /* Un collegamento che si presenta come un pulsante. */
-a.pulsante {
+a.pulsante,
+label.pulsante {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -159,6 +160,15 @@ a.pulsante {
   background: var(--superficie);
   color: inherit;
   text-decoration: none;
+}
+
+label.pulsante {
+  cursor: pointer;
+}
+
+label.pulsante:focus-within {
+  outline: 2px solid var(--accento);
+  outline-offset: 2px;
 }
 
 :focus-visible {
@@ -7633,4 +7643,30 @@ kbd {
 .cartelle-in-piu input {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Le estensioni da portare in un'altra Shinka (ADR 0071). */
+.elenco-scambio {
+  margin: 0 0 var(--s-2);
+  padding: 0;
+  list-style: none;
+}
+
+.elenco-scambio li {
+  padding: 2px 0;
+}
+
+.scambio-estensioni .pulsanti {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Un campo per i file dentro un pulsante: invisibile, ma raggiungibile da tastiera. */
+.nascosto-ma-raggiungibile {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

@@ -15,6 +15,7 @@ import { tipoInParole } from "../protocollo/estensioni.ts";
 import { AvvioConWindows } from "./avvio-con-windows.ts";
 import { AmministratoreNegliAmbienti } from "./amministratore.ts";
 import { leggiEsitoReddit } from "../protocollo/reddit.ts";
+import { FORMATO_SCAMBIO, leggiFileDiEstensioni, nomeDelFileDiEstensioni, PESO_MASSIMO_SCAMBIO, type FileDiEstensioni } from "../protocollo/scambio-estensioni.ts";
 import { CartellaDeiProgetti } from "./cartella-progetti.ts";
 import { ChromeNegliAmbienti } from "./chrome-negli-ambienti.ts";
 import type { PrimoAvvio } from "./primo-avvio.ts";
@@ -964,6 +965,62 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
         return risposta.code(404).send({ errore: "Questa installazione non è più in attesa: è scaduta, oppure è già stata decisa." });
       }
       return { deciso: true };
+    },
+  );
+
+  // Le estensioni da una Shinka a un'altra (ADR 0071): un file con le definizioni, senza chiavi; chi
+  // lo importa riceve nella Home una scheda per ciascuna, e nulla entra senza la sua conferma.
+  app.post<{ Body: { motori?: string[]; interfaccia?: string[] } }>(
+    "/api/estensioni/esportazione",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          properties: { motori: { type: "array", maxItems: 100, items: { type: "string", maxLength: 100 } }, interfaccia: { type: "array", maxItems: 100, items: { type: "string", maxLength: 100 } } },
+        },
+      },
+    },
+    async (richiesta, risposta) => {
+      const adesso = new Date();
+      const file: FileDiEstensioni = {
+        formato: FORMATO_SCAMBIO,
+        versione: 1,
+        esportatoIl: adesso.toISOString(),
+        motori: opzioni.estensioni?.daEsportare(richiesta.body.motori) ?? [],
+        interfaccia: opzioni.interfaccia?.daEsportare(richiesta.body.interfaccia) ?? [],
+      };
+      if (file.motori.length + file.interfaccia.length === 0) return risposta.code(409).send({ errore: "Non c'è nessuna estensione da esportare." });
+      return risposta.header("Content-Disposition", `attachment; filename="${nomeDelFileDiEstensioni(adesso)}"`).send(file);
+    },
+  );
+  app.post<{ Body: { file: unknown; idAmbiente?: string } }>(
+    "/api/estensioni/importazione",
+    {
+      bodyLimit: PESO_MASSIMO_SCAMBIO,
+      schema: { body: { type: "object", required: ["file"], additionalProperties: false, properties: { file: {}, idAmbiente: { type: "string", maxLength: 100 } } } },
+    },
+    async (richiesta, risposta) => {
+      const letto = leggiFileDiEstensioni(richiesta.body.file);
+      if ("motivo" in letto) return risposta.code(400).send({ errore: letto.motivo });
+      if (letto.motori.length > 0 && opzioni.estensioni === undefined) return risposta.code(409).send({ errore: "In questa installazione le estensioni dei motori non ci sono." });
+      if (letto.interfaccia.length > 0 && opzioni.interfaccia === undefined) return risposta.code(409).send({ errore: "In questa installazione le estensioni dell'interfaccia non ci sono." });
+      const idAmbiente = richiesta.body.idAmbiente ?? ID_AMBIENTE_DEL_CENTRO;
+      const proposte: string[] = [];
+      const saltate: { nome: string; motivo: string }[] = [];
+      for (const una of letto.motori) {
+        const definizione = una.definizione.tipo === "plugin"
+          ? { tipo: "plugin" as const, repository: una.definizione.repository, riferimento: una.definizione.commit, ...(una.definizione.cartella === undefined ? {} : { cartella: una.definizione.cartella }) }
+          : una.definizione;
+        const esito = await opzioni.estensioni!.proponi({ nome: una.nome, descrizione: una.descrizione, idAmbiente, definizione, chiavi: una.chiavi });
+        if ("motivo" in esito) saltate.push({ nome: una.nome, motivo: esito.motivo });
+        else proposte.push(una.nome);
+      }
+      for (const una of letto.interfaccia) {
+        opzioni.interfaccia!.proponi(una, home.canale);
+        proposte.push(una.nome);
+      }
+      return { proposte, saltate };
     },
   );
 

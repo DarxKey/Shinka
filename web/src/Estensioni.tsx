@@ -9,7 +9,8 @@ import {
   type StatoEstensioni,
 } from "../../src/protocollo/estensioni.ts";
 import type { Ambiente, StatoAmbienti } from "../../src/protocollo/nodi.ts";
-import { accendiEstensione, accendiInterfaccia, impostaUscita, decidiEstensione, guardaEstensioniDellAmbiente, mettiInRete, rimuoviEstensione, togliInterfaccia } from "./api.ts";
+import { accendiEstensione, accendiInterfaccia, esportaEstensioni, impostaUscita, importaEstensioni, decidiEstensione, guardaEstensioniDellAmbiente, mettiInRete, rimuoviEstensione, togliInterfaccia } from "./api.ts";
+import { nomeDelFileDiEstensioni } from "../../src/protocollo/scambio-estensioni.ts";
 import { useQuadroCorrente } from "./Quadro.tsx";
 import { useSolaLettura } from "./ContestoChat.ts";
 import { momentoInBreve } from "./descrivi.ts";
@@ -214,6 +215,7 @@ export function PaginaEstensioni({ menu, stato, ambienti }: ProprietaPaginaEsten
                 </ul>
               )}
               <EstensioniDellInterfaccia />
+              <ScambioDiEstensioni stato={stato} ambienti={elenco} />
               <h2 className="titolo-sezione">Già negli ambienti</h2>
               <p className="tenue">
                 Ciò che hai installato per conto tuo in un ambiente, fuori da Shinka. I progetti di quell'ambiente lo usano
@@ -472,6 +474,146 @@ function ModelloInRete({ estensione, ambiente, indirizzo, porta }: { estensione:
  * Le estensioni dell'interfaccia (ADR 0054): temi, pagine e pulsanti scritti da Claude. Qui si
  * spengono, si riaccendono e si tolgono; per aggiungerne o cambiarne una si chiede alla Home.
  */
+/**
+ * Portare le estensioni in un'altra Shinka (ADR 0071): si scelgono e si scarica un file; nell'altra
+ * lo si carica, e nella Home compare una scheda per ciascuna. Le chiavi non viaggiano.
+ */
+function ScambioDiEstensioni({ stato, ambienti }: { stato: StatoEstensioni; ambienti: Ambiente[] }): ReactNode {
+  const quadro = useQuadroCorrente();
+  const interfaccia = quadro.interfaccia?.estensioni ?? [];
+  const [escluse, setEscluse] = useState<ReadonlySet<string>>(new Set());
+  const [idAmbiente, setIdAmbiente] = useState("centro");
+  const [inCorso, setInCorso] = useState(false);
+  const [esito, setEsito] = useState<string>();
+  const [errore, setErrore] = useState<string>();
+  const attivi = ambienti.filter((ambiente) => ambiente.attivo);
+  const voci = [...stato.estensioni.map((una) => ({ id: una.id, nome: una.nome, genere: "motori" as const })), ...interfaccia.map((una) => ({ id: una.id, nome: una.nome, genere: "interfaccia" as const }))];
+  const scelte = voci.filter((voce) => !escluse.has(voce.id));
+
+  async function esporta(): Promise<void> {
+    setInCorso(true);
+    setErrore(undefined);
+    setEsito(undefined);
+    try {
+      const file = await esportaEstensioni({ motori: scelte.filter((v) => v.genere === "motori").map((v) => v.id), interfaccia: scelte.filter((v) => v.genere === "interfaccia").map((v) => v.id) });
+      const collegamento = document.createElement("a");
+      collegamento.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+      collegamento.download = nomeDelFileDiEstensioni(new Date());
+      collegamento.click();
+      URL.revokeObjectURL(collegamento.href);
+      setEsito(`Scaricato il file con ${scelte.length === 1 ? "un'estensione" : `${scelte.length} estensioni`}: le chiavi del vault non ci sono, solo i loro nomi.`);
+    } catch (causa) {
+      setErrore(inParole(causa, "Il file non si è preparato."));
+    } finally {
+      setInCorso(false);
+    }
+  }
+
+  async function importa(file: File): Promise<void> {
+    setInCorso(true);
+    setErrore(undefined);
+    setEsito(undefined);
+    try {
+      let letto: unknown;
+      try {
+        letto = JSON.parse(await file.text());
+      } catch {
+        throw new Error("Il file non si legge: non è un file di estensioni di Shinka.");
+      }
+      const risposta = await importaEstensioni(letto, idAmbiente);
+      setEsito(
+        [
+          risposta.proposte.length === 0 ? "" : `Nella Home ${risposta.proposte.length === 1 ? "c'è la scheda" : `ci sono ${risposta.proposte.length} schede`} da confermare: ${risposta.proposte.join(", ")}. Nulla entra senza il tuo sì.`,
+          ...risposta.saltate.map((una) => `«${una.nome}» non è stata proposta: ${una.motivo}`),
+        ]
+          .filter((riga) => riga !== "")
+          .join(" "),
+      );
+    } catch (causa) {
+      setErrore(inParole(causa, "Il file non si è importato."));
+    } finally {
+      setInCorso(false);
+    }
+  }
+
+  return (
+    <section className="scambio-estensioni" aria-labelledby="titolo-scambio">
+      <h2 className="titolo-sezione" id="titolo-scambio">
+        Portale in un'altra Shinka
+      </h2>
+      <p className="tenue">
+        Scarica un file con le estensioni che scegli, e caricalo nella pagina Estensioni dell'altra Shinka: lì ognuna arriva come scheda da confermare nella
+        Home. Le chiavi del vault non viaggiano: il file dice solo quali servono.
+      </p>
+      {voci.length > 0 && (
+        <>
+          <ul className="elenco-scambio">
+            {voci.map((voce) => (
+              <li key={voce.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!escluse.has(voce.id)}
+                    onChange={(evento) => {
+                      const prossime = new Set(escluse);
+                      if (evento.target.checked) prossime.delete(voce.id);
+                      else prossime.add(voce.id);
+                      setEscluse(prossime);
+                    }}
+                  />{" "}
+                  {voce.nome} <span className="tenue">· {voce.genere === "motori" ? "dei motori" : "dell'interfaccia"}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="pulsanti">
+            <button type="button" disabled={inCorso || scelte.length === 0} onClick={() => void esporta()}>
+              Scarica il file
+            </button>
+          </div>
+        </>
+      )}
+      <h3 className="titolo-sezione">Da un'altra Shinka</h3>
+      <div className="pulsanti">
+        <label>
+          Le estensioni dei motori si provano in{" "}
+          <select value={idAmbiente} onChange={(evento) => setIdAmbiente(evento.target.value)}>
+            {attivi.map((ambiente) => (
+              <option key={ambiente.id} value={ambiente.id}>
+                {ambiente.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pulsante" style={{ position: "relative" }}>
+          Importa un file
+          <input
+            type="file"
+            accept=".json,application/json"
+            className="nascosto-ma-raggiungibile"
+            disabled={inCorso}
+            onChange={(evento) => {
+              const file = evento.target.files?.[0];
+              evento.target.value = "";
+              if (file !== undefined) void importa(file);
+            }}
+          />
+        </label>
+      </div>
+      {esito !== undefined && (
+        <p className="tenue" role="status">
+          {esito}
+        </p>
+      )}
+      {errore !== undefined && (
+        <p className="errore" role="alert">
+          {errore}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function EstensioniDellInterfaccia(): ReactNode {
   const quadro = useQuadroCorrente();
   const [inCorso, setInCorso] = useState<string>();

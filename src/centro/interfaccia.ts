@@ -64,6 +64,22 @@ export class EstensioniInterfaccia {
     return () => this.#ascoltatori.delete(ascoltatore);
   }
 
+  /** Le estensioni da esportare (ADR 0071), come si propongono: con le pagine per intero. */
+  daEsportare(ids?: readonly string[]): RichiestaInterfaccia[] {
+    return this.#estensioni
+      .filter((una) => ids === undefined || ids.includes(una.id))
+      .map((una) => ({
+        nome: una.nome,
+        descrizione: una.descrizione,
+        ...(una.tema === undefined ? {} : { tema: una.tema }),
+        pagine: una.pagine.map((pagina) => ({ ...structuredClone(pagina), html: una.html[pagina.id] ?? "" })),
+        pulsanti: structuredClone(una.pulsanti),
+        api: [...una.api],
+        comandi: structuredClone(una.comandi),
+        parti: structuredClone(una.parti),
+      }));
+  }
+
   /** L'HTML di una pagina di un'estensione accesa; nulla se non c'è. */
   pagina(id: string, idPagina: string): string | undefined {
     const estensione = this.#estensioni.find((una) => una.id === id);

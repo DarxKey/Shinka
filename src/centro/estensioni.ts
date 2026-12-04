@@ -12,6 +12,7 @@
  */
 
 import type { ProposteRicordate } from "./proposte-ricordate.ts";
+import type { EstensioneDaScambiare } from "../protocollo/scambio-estensioni.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -300,6 +301,13 @@ export class Estensioni {
   ascolta(ascoltatore: () => void): () => void {
     this.#ascoltatori.add(ascoltatore);
     return () => this.#ascoltatori.delete(ascoltatore);
+  }
+
+  /** Le estensioni da esportare (ADR 0071): tutte, o quelle indicate; senza stato degli ambienti né valori di chiavi. */
+  daEsportare(ids?: readonly string[]): EstensioneDaScambiare[] {
+    return this.#estensioni
+      .filter((una) => ids === undefined || ids.includes(una.id))
+      .map(({ nome, descrizione, definizione, chiavi }) => ({ nome, descrizione, definizione: structuredClone(definizione), chiavi: [...chiavi] }));
   }
 
   /** Collega un ascoltatore: riceve subito lo stato, poi ogni cambiamento. Serve all'interfaccia. */

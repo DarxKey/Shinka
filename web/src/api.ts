@@ -1,5 +1,6 @@
 /** Chiamate dal browser al centro. */
 
+import type { FileDiEstensioni } from "../../src/protocollo/scambio-estensioni.ts";
 import type { StatoOriginale } from "../../src/protocollo/originale.ts";
 import type { StatoEstensioniDelProgetto } from "../../src/protocollo/progetti.ts";
 import type { ChiImplementa, StatoChiImplementa } from "../../src/protocollo/incarichi.ts";
@@ -96,6 +97,16 @@ async function chiama(metodo: "GET" | "POST" | "PUT" | "DELETE", percorso: strin
     throw new ErroreCentro(risposta.status, errore);
   }
   return dati;
+}
+
+/** Il file con le estensioni scelte (ADR 0071): si scarica dalla pagina. */
+export async function esportaEstensioni(scelte: { motori: string[]; interfaccia: string[] }): Promise<FileDiEstensioni> {
+  return (await chiama("POST", "/api/estensioni/esportazione", scelte)) as FileDiEstensioni;
+}
+
+/** Importa un file di estensioni: nella Home compare una scheda per ciascuna. */
+export async function importaEstensioni(file: unknown, idAmbiente: string): Promise<{ proposte: string[]; saltate: { nome: string; motivo: string }[] }> {
+  return (await chiama("POST", "/api/estensioni/importazione", { file, idAmbiente })) as { proposte: string[]; saltate: { nome: string; motivo: string }[] };
 }
 
 /** La prima password di un'installazione nuova, con il codice di primo avvio. */
