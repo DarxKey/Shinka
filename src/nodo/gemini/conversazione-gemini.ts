@@ -21,7 +21,9 @@ import { istruzioniDelloStile } from "../../protocollo/stili.ts";
 import type { ConfigurazioneConversazione } from "../conversazione.ts";
 import { ComandiInSfondo, ISTRUZIONI_IN_SFONDO, messaggioDiFine, notaDiFine, SPAZIO_SFONDO, STRUMENTO_AVVIA, strumentiInSfondo } from "../in-sfondo.ts";
 import { ClienteAcp, ErroreGemini, SENZA_ACCESSO, type RispostaAlProgramma } from "./cliente.ts";
+import { istruzioniDeiNomi } from "../nomi-degli-strumenti.ts";
 import { RaccoltaStrumenti, SPAZIO_ESTESI, STRUMENTO_DESCRIVI } from "../raccolta-strumenti.ts";
+import { cartellaDelleSkill, type CartellaDelleSkill } from "../skill-agenti.ts";
 import { PonteStrumenti, type ServerMcpAcp } from "./ponte-strumenti.ts";
 import { modelliDiGemini, TraduzioneGemini } from "./traduzione.ts";
 
@@ -75,6 +77,8 @@ export class ConversazioneGemini implements PortaConversazione {
   #ponte: PonteStrumenti | undefined;
   /** Gli strumenti MCP della sessione, raccolti da Shinka (ADR 0076). */
   #raccolta: RaccoltaStrumenti | undefined;
+  /** La copia delle skill di Shinka e dei plugin, che Antigravity legge da `.agents/skills` (ADR 0077). */
+  #skill: CartellaDelleSkill | undefined;
   readonly #traduzione: TraduzioneGemini;
   /** Gli spazi di strumenti MCP dati alla sessione: per riconoscerne le azioni. */
   #spazi: string[] = [];
@@ -184,6 +188,11 @@ export class ConversazioneGemini implements PortaConversazione {
     if (!this.#inTurno) this.#spegni();
   }
 
+  /** Le skill sono cambiate: al prossimo messaggio il programma riparte con la copia nuova. */
+  ricaricaSkill(): void {
+    if (!this.#inTurno) this.#spegni();
+  }
+
   /** I messaggi e le risposte della sessione, come li rilegge Antigravity: per passarla a un altro motore. */
   async storia(): Promise<ScambioDellaStoria[]> {
     if (this.#idSessione === undefined) return [];
@@ -230,13 +239,15 @@ export class ConversazioneGemini implements PortaConversazione {
     this.#ponte = undefined;
     void this.#raccolta?.chiudi();
     this.#raccolta = undefined;
+    void this.#skill?.chiudi();
+    this.#skill = undefined;
   }
 
   /** Le istruzioni che Shinka aggiunge a quelle di Antigravity: le sue, i comandi in sfondo e lo stile. */
   #istruzioni(): string {
     const proprie = this.#cfg.istruzioni === "claude-code" ? this.#cfg.istruzioniAggiunte : typeof this.#cfg.istruzioni === "function" ? this.#cfg.istruzioni() : this.#cfg.istruzioni;
     const stile = this.#impostazioni.stile === undefined ? undefined : istruzioniDelloStile(this.#impostazioni.stile);
-    return [proprie, ISTRUZIONI_IN_SFONDO, this.#raccolta?.indice(), stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
+    return [proprie, ISTRUZIONI_IN_SFONDO, this.#raccolta?.indice(), istruzioniDeiNomi("gemini"), stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
   }
 
   /**
@@ -278,15 +289,20 @@ export class ConversazioneGemini implements PortaConversazione {
           this.#ponte = undefined;
           void this.#raccolta?.chiudi();
           this.#raccolta = undefined;
+          void this.#skill?.chiudi();
+          this.#skill = undefined;
           if (this.#inTurno) this.#chiudiTurno(motivo);
         },
       });
       try {
         const mcpServers = await this.#serverMcp();
         const istruzioni = this.#istruzioni();
+        const plugin = [...(this.#cfg.cartellaSkill === undefined ? [] : [this.#cfg.cartellaSkill]), ...(this.#cfg.estensioni?.plugin() ?? [])];
+        this.#skill = await cartellaDelleSkill(plugin);
         const comune = {
           cwd: this.#cfg.cartella,
           mcpServers,
+          ...(this.#skill === undefined ? {} : { additionalDirectories: [this.#skill.radice] }),
           ...(cliente.capacita.istruzioniAggiunte && istruzioni !== "" ? { _meta: { antigravity: { systemPrompt: { append: istruzioni } } } } : {}),
         };
         let risposta: { sessionId?: unknown; configOptions?: unknown } | undefined;
@@ -328,6 +344,8 @@ export class ConversazioneGemini implements PortaConversazione {
       this.#ponte = undefined;
       void this.#raccolta?.chiudi();
       this.#raccolta = undefined;
+      void this.#skill?.chiudi();
+      this.#skill = undefined;
     });
     return avvio;
   }

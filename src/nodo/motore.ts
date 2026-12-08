@@ -24,6 +24,7 @@ import type {
 import { estensioneDelModello } from "../protocollo/estensioni.ts";
 import { MOTORI, NOMI_MOTORI, type ImpostazioniConversazione, type ModelloDisponibile, type Motore } from "../protocollo/impostazioni.ts";
 import type { EsitoAnnullamento, VersioniDiUnFile } from "../protocollo/modifiche.ts";
+import { eLaMemoria, senzaLaMemoria } from "../protocollo/memoria.ts";
 import { leggiSessioni, scriviSessioni, type SessioniDeiMotori } from "../protocollo/sessioni.ts";
 import { ConversazioneCodex, motoreConfigurato } from "./codex/conversazione-codex.ts";
 import { Conversazione, type ConfigurazioneConversazione } from "./conversazione.ts";
@@ -71,8 +72,12 @@ const INIZIO_DELLA_NOTA = "[Shinka] Il proprietario ha passato questa conversazi
  */
 export function notaDelPassaggio(da: Motore, a: Motore, tutta: readonly ScambioDellaStoria[]): string | undefined {
   // La nota di un passaggio di prima è già nella storia dell'altro motore: non si ricopia.
+  // La memoria non passa con gli scambi, dove sarebbe tagliata: il motore nuovo la riceve intera (ADR 0077).
   const ultimi = ultimiScambi(
-    tutta.filter((scambio) => !scambio.testo.startsWith(INIZIO_DELLA_NOTA)),
+    tutta
+      .filter((scambio) => !scambio.testo.startsWith(INIZIO_DELLA_NOTA))
+      .map((scambio) => ({ ...scambio, testo: senzaLaMemoria(scambio.testo) }))
+      .filter((scambio) => scambio.testo !== ""),
     NOMI_MOTORI[da],
   );
   if (ultimi === undefined) return undefined;
@@ -101,6 +106,8 @@ class ConversazioneConMotore implements PortaConversazione {
   /** Un cambio di motore chiesto durante un turno: si fa quando il turno finisce. */
   #cambioRimandato = false;
   #sondaggioChiesto = false;
+  /** L'ultima memoria data a questa conversazione: al cambio di motore la riceve intera anche il nuovo. */
+  #memoria: string | undefined;
   readonly #smettiDiAscoltare: () => void;
 
   constructor(cfg: ConfigurazioneConversazione, opzioni: OpzioniMotore) {
@@ -226,6 +233,8 @@ class ConversazioneConMotore implements PortaConversazione {
     this.#motore = nuovo;
     this.#interna = this.#apri(this.#configurazione(nuovo), nuovo);
     this.#avviaPassaggio(vecchio, vecchia);
+    const memoria = this.#memoria;
+    if (memoria !== undefined) this.#esegui(() => this.#interna.annota(memoria));
     this.#cfg.alEvento({
       tipo: "nota",
       testo: `Da qui risponde ${NOMI_MOTORI[nuovo]}: con il prossimo messaggio riceve gli ultimi scambi di questa conversazione.`,
@@ -305,6 +314,7 @@ class ConversazioneConMotore implements PortaConversazione {
   }
 
   annota(testo: string): void {
+    if (eLaMemoria(testo)) this.#memoria = testo;
     this.#esegui(() => this.#interna.annota(testo));
   }
 

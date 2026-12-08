@@ -70,7 +70,7 @@ test("un messaggio diventa un turno di Gemini: ragionamento, testo a frammenti, 
   const fatte = richieste();
   // Le istruzioni di Shinka e il ponte degli strumenti arrivano con la sessione.
   const nuova = fatte.find((voce) => voce.method === "session/new")?.params as { mcpServers: { name: string }[]; _meta: { antigravity: { systemPrompt: { append: string } } } };
-  assert.match(nuova._meta.antigravity.systemPrompt.append, /Tieni aggiornato STATO\.md\.[\s\S]*Comandi in sfondo/);
+  assert.match(nuova._meta.antigravity.systemPrompt.append, /Tieni aggiornato STATO\.md\.[\s\S]*Comandi in sfondo[\s\S]*Nomi degli strumenti in questo motore/);
   assert.deepEqual(nuova.mcpServers.map((server) => server.name), ["shinka", "sfondo"]);
   // Modello, impegno («max» diventa il più alto di Gemini) e modo, prima del messaggio.
   assert.deepEqual(

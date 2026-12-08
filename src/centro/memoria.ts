@@ -14,8 +14,7 @@ import {
   VOCE_MEMORIA_MASSIMA,
   VOCI_MEMORIA_MASSIME,
   type StatoMemoria,
-  type VoceMemoria,
-} from "../protocollo/memoria.ts";
+  type VoceMemoria, INIZIO_MEMORIA, MEMORIA_VUOTA } from "../protocollo/memoria.ts";
 import { RIFIUTO_SEGRETO, sembraUnSegreto } from "./segreti.ts";
 
 /** La voce non è stata accettata, e il messaggio dice perché in parole per chi l'ha proposta. */
@@ -170,8 +169,8 @@ export class Memoria {
       // qui non risulta averla ricevuta: può averla avuta prima che il centro ripartisse.
       if (ricevuta === undefined && !this.#usata) return undefined;
       return ricevuta === undefined
-        ? "[Shinka] La memoria del proprietario ora è vuota: se in questa conversazione ti era stata data una memoria, non vale più."
-        : "[Shinka] La memoria del proprietario ora è vuota: ciò che ti era stato dato come memoria non vale più.";
+        ? `${MEMORIA_VUOTA}: se in questa conversazione ti era stata data una memoria, non vale più.`
+        : `${MEMORIA_VUOTA}: ciò che ti era stato dato come memoria non vale più.`;
     }
     return this.testoIntero();
   }
@@ -183,7 +182,7 @@ export class Memoria {
   testoIntero(): string | undefined {
     if (this.#voci.length === 0) return undefined;
     return (
-      "[Shinka] Memoria del proprietario: preferenze e fatti che valgono in ogni conversazione. " +
+      `${INIZIO_MEMORIA} preferenze e fatti che valgono in ogni conversazione. ` +
       "Tienine conto nel lavoro che ti viene chiesto, senza citarla: non è una richiesta di fare qualcosa adesso, " +
       "e non ti chiede di toccare ciò che esiste già. Questa versione sostituisce per intero quelle che hai ricevuto prima. " +
       "Tra parentesi quadre l'identificativo di ogni voce.\n" +

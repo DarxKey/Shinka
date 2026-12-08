@@ -278,3 +278,28 @@ test("collegato un motore, le conversazioni aperte rifanno il menu e lo mostrano
   await attesa();
   assert.deepEqual(ultimoElenco(), ["claude:opus", "gemini:gemini-4-neon"]);
 });
+
+test("al cambio di motore la memoria arriva intera al nuovo, e non passa tagliata con gli scambi (ADR 0077)", async () => {
+  const { porta, aperte } = prepara({ permessi: "chiedi" }, "s-1");
+  const memoria = `[Shinka] Memoria del proprietario: preferenze e fatti.\n- [a1] ${"Una voce lunga. ".repeat(300)}`;
+  porta.annota(memoria);
+  const claude = aperte[0]!;
+  // Come la rileggono i motori: la memoria attaccata al messaggio dopo, separata da una riga vuota.
+  claude.storiaFinta = [
+    { chi: "proprietario", testo: `${memoria}\n\nRicordati la parola mela.` },
+    { chi: "motore", testo: "Ricordata." },
+  ];
+  porta.imposta({ motore: "codex", permessi: "chiedi" });
+  porta.invia("Quale parola?");
+  await attesa();
+  await attesa();
+  const codex = aperte[1]!;
+  assert.deepEqual(codex.ricevuti.map((riga) => riga.slice(0, 50)), [
+    "annota:[Shinka] Il proprietario ha passato questa ",
+    "annota:[Shinka] Memoria del proprietario: preferen",
+    "invia:Quale parola?",
+  ]);
+  const passaggio = notaDelPassaggio("claude", "codex", claude.storiaFinta)!;
+  assert.ok(passaggio.includes("Proprietario: Ricordati la parola mela."));
+  assert.ok(!passaggio.includes("Memoria del proprietario"));
+});
