@@ -45,6 +45,30 @@ async function prompt(id: unknown, sessionId: string, testo: string): Promise<vo
     const permesso = scelta === "allow" || scelta === "always";
     aggiorna(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "c1", status: permesso ? "completed" : "failed", rawOutput: permesso ? { output: "ciao.txt" } : "negato" });
   }
+  if (testo.includes("domanda")) {
+    // Come ask_question di Antigravity: un modulo, una proprietà con le scelte e una per la risposta scritta.
+    const risposta = await new Promise<Record<string, unknown>>((risolvi) => {
+      attesaPermesso = risolvi;
+      scrivi({
+        id: `e${++numero}`,
+        method: "elicitation/create",
+        params: {
+          sessionId,
+          toolCallId: "q1",
+          mode: "form",
+          message: "The agent has a question.",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              q1: { type: "string", title: "Che colore vuoi?", oneOf: [{ const: "1", title: "Rosso" }, { const: "2", title: "Blu" }] },
+              q1_other: { type: "string", title: "Other" },
+            },
+          },
+        },
+      });
+    });
+    aggiorna(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Risposta: ${JSON.stringify(risposta)}. ` } });
+  }
   if (testo.includes("strumento")) {
     aggiorna(sessionId, { sessionUpdate: "tool_call", toolCallId: "m1", name: "mcp_shinka_ricorda", kind: "other", title: "Run", rawInput: { testo: "x", toolSummary: "Ricorda" }, status: "completed", content: [{ type: "content", content: { type: "text", text: "Annotato." } }] });
   }

@@ -4,8 +4,8 @@
  * con Codex attraverso la stessa porta: il centro non vede la differenza.
  *
  * Testo, ragionamento, azioni, permessi nei quattro modi, interruzione, ripresa, token, modelli e
- * livello di ragionamento, comandi «/», gli strumenti di Shinka (attraverso il ponte), le estensioni
- * che sono processi, e i comandi in sfondo di Shinka, perché Antigravity non avvisa quando finisce
+ * livello di ragionamento, comandi «/», gli strumenti di Shinka e delle estensioni (raccolti da
+ * Shinka e offerti attraverso il ponte, ADR 0076), e i comandi in sfondo di Shinka, perché Antigravity non avvisa quando finisce
  * un comando lanciato in sfondo (ADR 0073). Non ci sono, per ora: ripartire da un messaggio, i rami,
  * la domanda a parte e il pannello delle modifiche.
  */
@@ -14,12 +14,14 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eImmagine, nomeSicuro, type Allegato } from "../../protocollo/allegati.ts";
-import type { DecisionePermesso, PortaConversazione, ScambioDellaStoria } from "../../protocollo/eventi.ts";
+import type { DecisionePermesso, Domanda, PortaConversazione, RispostaAlleDomande, ScambioDellaStoria } from "../../protocollo/eventi.ts";
+import { DomandeInSospeso } from "../domande.ts";
 import type { ImpostazioniConversazione, ModoPermessi } from "../../protocollo/impostazioni.ts";
 import { istruzioniDelloStile } from "../../protocollo/stili.ts";
 import type { ConfigurazioneConversazione } from "../conversazione.ts";
 import { ComandiInSfondo, ISTRUZIONI_IN_SFONDO, messaggioDiFine, notaDiFine, SPAZIO_SFONDO, STRUMENTO_AVVIA, strumentiInSfondo } from "../in-sfondo.ts";
 import { ClienteAcp, ErroreGemini, SENZA_ACCESSO, type RispostaAlProgramma } from "./cliente.ts";
+import { RaccoltaStrumenti, SPAZIO_ESTESI, STRUMENTO_DESCRIVI } from "../raccolta-strumenti.ts";
 import { PonteStrumenti, type ServerMcpAcp } from "./ponte-strumenti.ts";
 import { modelliDiGemini, TraduzioneGemini } from "./traduzione.ts";
 
@@ -71,6 +73,8 @@ export class ConversazioneGemini implements PortaConversazione {
   #idSessione: string | undefined;
   #cliente: Promise<ClienteAcp> | undefined;
   #ponte: PonteStrumenti | undefined;
+  /** Gli strumenti MCP della sessione, raccolti da Shinka (ADR 0076). */
+  #raccolta: RaccoltaStrumenti | undefined;
   readonly #traduzione: TraduzioneGemini;
   /** Gli spazi di strumenti MCP dati alla sessione: per riconoscerne le azioni. */
   #spazi: string[] = [];
@@ -80,6 +84,9 @@ export class ConversazioneGemini implements PortaConversazione {
   #token = { ingresso: 0, uscita: 0 };
   readonly #note: string[] = [];
   readonly #permessi = new Map<string, PermessoInAttesa>();
+  readonly #domande: DomandeInSospeso;
+  /** Le domande in attesa si annullano quando il turno finisce. */
+  #fineDelTurno = new AbortController();
   readonly #inSfondo: ComandiInSfondo;
   #timerInattivita: NodeJS.Timeout | undefined;
   #modelliRiferiti = false;
@@ -90,6 +97,7 @@ export class ConversazioneGemini implements PortaConversazione {
     this.#impostazioni = cfg.impostazioni;
     this.#idSessione = cfg.idSessione === undefined || cfg.idSessione === "" ? undefined : cfg.idSessione;
     this.#traduzione = new TraduzioneGemini(() => this.#spazi);
+    this.#domande = new DomandeInSospeso(cfg.alEvento);
     this.#inSfondo = new ComandiInSfondo(cfg.cartella, (voce) => {
       cfg.alEvento({ tipo: "nota", testo: notaDiFine(voce) });
       this.istruisci(messaggioDiFine(voce));
@@ -106,6 +114,12 @@ export class ConversazioneGemini implements PortaConversazione {
   }
 
   invia(testo: string, allegati: Allegato[] = []): void {
+    // Mentre Gemini aspetta le risposte alle sue domande, un messaggio scritto in chat è la risposta.
+    if (this.#domande.inAttesa && allegati.length === 0 && testo.trim() !== "") {
+      this.#cfg.alEvento({ tipo: "messaggio-proprietario", id: randomUUID(), testo });
+      this.#domande.rispondiInChat(testo);
+      return;
+    }
     const id = randomUUID();
     const immagini = allegati.filter((allegato) => eImmagine(allegato.tipo));
     const salvati = this.#salva(allegati.filter((allegato) => !eImmagine(allegato.tipo)));
@@ -132,6 +146,10 @@ export class ConversazioneGemini implements PortaConversazione {
 
   imposta(impostazioni: ImpostazioniConversazione): void {
     this.#impostazioni = impostazioni;
+  }
+
+  rispondiDomande(idDomande: string, risposta: RispostaAlleDomande): boolean {
+    return this.#domande.rispondi(idDomande, risposta);
   }
 
   decidiPermesso(idPermesso: string, decisione: DecisionePermesso, sempre?: boolean): boolean {
@@ -210,36 +228,38 @@ export class ConversazioneGemini implements PortaConversazione {
     void cliente?.then((aperto) => aperto.chiudi()).catch(() => {});
     this.#ponte?.chiudi();
     this.#ponte = undefined;
+    void this.#raccolta?.chiudi();
+    this.#raccolta = undefined;
   }
 
   /** Le istruzioni che Shinka aggiunge a quelle di Antigravity: le sue, i comandi in sfondo e lo stile. */
   #istruzioni(): string {
     const proprie = this.#cfg.istruzioni === "claude-code" ? this.#cfg.istruzioniAggiunte : typeof this.#cfg.istruzioni === "function" ? this.#cfg.istruzioni() : this.#cfg.istruzioni;
     const stile = this.#impostazioni.stile === undefined ? undefined : istruzioniDelloStile(this.#impostazioni.stile);
-    return [proprie, ISTRUZIONI_IN_SFONDO, stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
+    return [proprie, ISTRUZIONI_IN_SFONDO, this.#raccolta?.indice(), stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
   }
 
-  /** I server MCP della sessione: gli strumenti di Shinka attraverso il ponte, e le estensioni che sono processi. */
+  /**
+   * I server MCP della sessione. Tutti passano da Shinka (ADR 0076): i suoi strumenti, i comandi in
+   * sfondo e le estensioni, locali o remote, raccolti e offerti di nuovo attraverso il ponte; quelli
+   * troppo lunghi per Antigravity attraverso lo spazio `estesi`.
+   */
   async #serverMcp(): Promise<ServerMcpAcp[]> {
-    const nostri = this.#cfg.strumentiNostri;
-    const ponte = await PonteStrumenti.apri((spazio) => (spazio === SPAZIO_SFONDO ? strumentiInSfondo(this.#inSfondo) : nostri?.()[spazio]));
-    this.#ponte = ponte;
-    const spazi = [...Object.keys(nostri?.() ?? {}), SPAZIO_SFONDO];
-    const server: ServerMcpAcp[] = spazi.map((spazio) => ponte.serverPer(spazio));
+    const tutti = { ...this.#cfg.strumentiNostri?.(), [SPAZIO_SFONDO]: strumentiInSfondo(this.#inSfondo) };
     if (this.#cfg.estensioni !== undefined) {
       const { server: delleEstensioni, nonPartite } = await this.#cfg.estensioni.server();
       for (const { nome, motivo } of nonPartite) this.#cfg.alEvento({ tipo: "errore", messaggio: `L'estensione "${nome}" non è partita in questa conversazione: ${motivo}` });
-      for (const [nome, configurazione] of Object.entries(delleEstensioni)) {
-        if (!("command" in configurazione) || typeof configurazione.command !== "string") {
-          this.#cfg.alEvento({ tipo: "nota", testo: `L'estensione "${nome}" è un server remoto: con Gemini, per ora, si usano solo le estensioni che sono programmi.` });
-          continue;
-        }
-        server.push({ name: nome, command: configurazione.command, args: configurazione.args ?? [], env: Object.entries(configurazione.env ?? {}).map(([name, value]) => ({ name, value: String(value) })) });
-        spazi.push(nome);
-      }
+      Object.assign(tutti, delleEstensioni);
     }
-    this.#spazi = spazi;
-    return server;
+    const raccolta = await RaccoltaStrumenti.apri(tutti, {
+      cwd: this.#cfg.cartella,
+      alNonPartito: (nome, motivo) => this.#cfg.alEvento({ tipo: "errore", messaggio: `Gli strumenti di "${nome}" non sono partiti in questa conversazione: ${motivo}` }),
+    });
+    this.#raccolta = raccolta;
+    const ponte = await PonteStrumenti.apri((spazio) => raccolta.serverPer(spazio));
+    this.#ponte = ponte;
+    this.#spazi = raccolta.spazi();
+    return this.#spazi.map((spazio) => ponte.serverPer(spazio));
   }
 
   /** Avvia il programma, se serve, e apre o riprende la sessione. */
@@ -256,6 +276,8 @@ export class ConversazioneGemini implements PortaConversazione {
           this.#cliente = undefined;
           this.#ponte?.chiudi();
           this.#ponte = undefined;
+          void this.#raccolta?.chiudi();
+          this.#raccolta = undefined;
           if (this.#inTurno) this.#chiudiTurno(motivo);
         },
       });
@@ -304,6 +326,8 @@ export class ConversazioneGemini implements PortaConversazione {
       if (this.#cliente === avvio) this.#cliente = undefined;
       this.#ponte?.chiudi();
       this.#ponte = undefined;
+      void this.#raccolta?.chiudi();
+      this.#raccolta = undefined;
     });
     return avvio;
   }
@@ -362,6 +386,9 @@ export class ConversazioneGemini implements PortaConversazione {
   }
 
   #concludi(motivo: unknown, errore: string | undefined): void {
+    this.#domande.annullaTutte();
+    this.#fineDelTurno.abort();
+    this.#fineDelTurno = new AbortController();
     for (const evento of this.#traduzione.chiudi()) this.#cfg.alEvento(evento);
     const interrotto = motivo === "cancelled";
     const riuscito = errore === undefined && (motivo === "end_turn" || interrotto || motivo === "max_turn_requests" || motivo === "max_tokens");
@@ -399,12 +426,15 @@ export class ConversazioneGemini implements PortaConversazione {
 
   /** Il programma chiede un permesso: lo dà Shinka da sé, o lo chiede al proprietario. */
   async #richiesta(metodo: string, parametri: Record<string, unknown>): Promise<RispostaAlProgramma> {
+    if (metodo === "elicitation/create") return this.#domandeDiGemini(parametri);
     if (metodo !== "session/request_permission") return { errore: `Shinka non sa rispondere a ${metodo}.` };
     const chiamata = (parametri.toolCall ?? {}) as Record<string, unknown>;
     const { si, sempre, no } = sceltePermesso(parametri.options);
     const azione = this.#traduzione.azione(chiamata);
     const libero =
       this.#impostazioni.permessi === "senza-permessi" ||
+      // Leggere lo schema di uno strumento esteso non fa nulla.
+      azione.strumento === `mcp__${SPAZIO_ESTESI}__${STRUMENTO_DESCRIVI}` ||
       // Leggere e fermare un comando in sfondo non chiede nulla: il consenso l'ha avuto l'avvio.
       (azione.strumento.startsWith(`mcp__${SPAZIO_SFONDO}__`) && azione.strumento !== `mcp__${SPAZIO_SFONDO}__${STRUMENTO_AVVIA}`) ||
       this.#cfg.strumentiSenzaRichiesta.includes(azione.strumento) ||
@@ -415,6 +445,25 @@ export class ConversazioneGemini implements PortaConversazione {
       this.#permessi.set(idPermesso, { risolvi, si, sempre, no });
       this.#cfg.alEvento({ tipo: "permesso-richiesto", idPermesso, idAzione: idPermesso, strumento: azione.strumento, ingresso: azione.ingresso });
     });
+  }
+
+  /**
+   * Gemini pone domande al proprietario (lo strumento ask_question di Antigravity): arrivano come
+   * modulo, una proprietà a domanda con le scelte in `oneOf`, e le mostra la scheda delle domande.
+   */
+  async #domandeDiGemini(parametri: Record<string, unknown>): Promise<RispostaAlProgramma> {
+    const lette = domandeDalModulo(parametri.requestedSchema);
+    if (lette.length === 0) return { risultato: { action: "decline" } };
+    const idDomande = typeof parametri.toolCallId === "string" && parametri.toolCallId !== "" ? parametri.toolCallId : randomUUID();
+    const raccolte = await this.#domande.poni(
+      lette.map((letta) => letta.domanda),
+      idDomande,
+      this.#fineDelTurno.signal,
+    );
+    if (raccolte.esito === "annullate") return { risultato: { action: "cancel" } };
+    if (raccolte.esito === "saltate") return { risultato: { action: "decline" } };
+    const risposte = raccolte.esito === "risposte" ? raccolte.risposte : raccolte.esito === "in-chat" ? lette.map(() => raccolte.testo) : [];
+    return { risultato: { action: "accept", content: risposteAlModulo(lette, risposte) } };
   }
 
   /** Salva nella cartella di lavoro i file allegati che non sono immagini; restituisce i nomi. */
@@ -449,3 +498,69 @@ export class ConversazioneGemini implements PortaConversazione {
   }
 }
 
+
+/** Una domanda del modulo di Antigravity: la domanda per la scheda, e come si risponde. */
+interface DomandaDelModulo {
+  domanda: Domanda;
+  campo: string;
+  /** Il campo per una risposta scritta, se il modulo lo ha. */
+  campoLibero: string | undefined;
+  /** Il valore di ogni scelta, per etichetta. */
+  valori: Map<string, string>;
+  multipla: boolean;
+}
+
+type Proprieta = { title?: unknown; description?: unknown; type?: unknown; oneOf?: unknown; anyOf?: unknown; items?: { oneOf?: unknown; anyOf?: unknown } };
+
+function scelteDi(elenco: unknown): { valore: string; etichetta: string }[] {
+  return (Array.isArray(elenco) ? (elenco as { const?: unknown; title?: unknown }[]) : [])
+    .filter((voce) => voce.const !== undefined)
+    .map((voce) => ({ valore: String(voce.const), etichetta: typeof voce.title === "string" && voce.title !== "" ? voce.title : String(voce.const) }));
+}
+
+/** Le domande di un modulo di Antigravity (`elicitation/create`), nella forma di Shinka. */
+export function domandeDalModulo(schema: unknown): DomandaDelModulo[] {
+  const proprieta = (schema as { properties?: Record<string, Proprieta> } | undefined)?.properties ?? {};
+  const domande: DomandaDelModulo[] = [];
+  for (const [campo, voce] of Object.entries(proprieta)) {
+    if (campo.endsWith("_other")) continue;
+    const multipla = voce.type === "array";
+    const scelte = scelteDi(multipla ? (voce.items?.oneOf ?? voce.items?.anyOf) : (voce.oneOf ?? voce.anyOf));
+    const testo = typeof voce.title === "string" ? voce.title : typeof voce.description === "string" ? voce.description : campo;
+    domande.push({
+      domanda: { domanda: testo, intestazione: testo.slice(0, 40), opzioni: scelte.map((scelta) => ({ etichetta: scelta.etichetta })), piuScelte: multipla },
+      campo,
+      campoLibero: `${campo}_other` in proprieta ? `${campo}_other` : undefined,
+      valori: new Map(scelte.map((scelta) => [scelta.etichetta, scelta.valore])),
+      multipla,
+    });
+  }
+  return domande;
+}
+
+/** Le risposte della scheda come le vuole il modulo: il valore della scelta, o il testo nel campo libero. */
+export function risposteAlModulo(domande: readonly DomandaDelModulo[], risposte: readonly string[]): Record<string, unknown> {
+  const contenuto: Record<string, unknown> = {};
+  domande.forEach((letta, posizione) => {
+    const risposta = (risposte[posizione] ?? "").trim();
+    if (risposta === "") return;
+    if (letta.multipla) {
+      const parti = risposta.split(", ");
+      const valori = parti.map((parte) => letta.valori.get(parte)).filter((valore): valore is string => valore !== undefined);
+      if (valori.length === parti.length) {
+        contenuto[letta.campo] = valori;
+        return;
+      }
+    } else {
+      const valore = letta.valori.get(risposta);
+      if (valore !== undefined) {
+        contenuto[letta.campo] = valore;
+        return;
+      }
+    }
+    // Una risposta scritta dal proprietario, fuori dalle scelte.
+    if (letta.campoLibero !== undefined) contenuto[letta.campoLibero] = risposta;
+    else if (letta.valori.size === 0) contenuto[letta.campo] = risposta;
+  });
+  return contenuto;
+}

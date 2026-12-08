@@ -80,7 +80,7 @@ export class ClienteAcp {
     const cliente = new ClienteAcp(opzioni);
     const risposta = (await cliente.richiedi(
       "initialize",
-      { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "shinka", title: "Shinka", version: "1" } },
+      { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } }, clientInfo: { name: "shinka", title: "Shinka", version: "1" } },
       60_000,
     )) as { agentCapabilities?: { loadSession?: unknown; sessionCapabilities?: { resume?: unknown }; _meta?: { antigravity?: { systemPrompt?: { append?: unknown } } } } };
     const capacita = risposta.agentCapabilities;

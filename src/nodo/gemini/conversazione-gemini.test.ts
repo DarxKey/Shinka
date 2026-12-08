@@ -4,7 +4,8 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
+import { z } from "zod";
 import type { EventoConversazione } from "../../protocollo/eventi.ts";
 import type { ModoPermessi } from "../../protocollo/impostazioni.ts";
 import { ConversazioneGemini, modoDiGemini } from "./conversazione-gemini.ts";
@@ -31,7 +32,7 @@ function apri(t: { after(fn: () => unknown): void }, opzioni: { permessi?: ModoP
       istruzioniAggiunte: "Tieni aggiornato STATO.md.",
       strumenti: "claude-code",
       strumentiSenzaRichiesta: [],
-      strumentiNostri: () => ({ shinka: createSdkMcpServer({ name: "shinka", version: "1.0.0", tools: [] }) }),
+      strumentiNostri: () => ({ shinka: createSdkMcpServer({ name: "shinka", version: "1.0.0", tools: [tool("ricorda", "Ricorda.", { testo: z.string() }, async () => ({ content: [{ type: "text", text: "Annotato." }] }))] }) }),
       impostazioni: { permessi: opzioni.permessi ?? "chiedi", modello: "gemini-due", impegno: "max" },
       ...(opzioni.idSessione === undefined ? {} : { idSessione: opzioni.idSessione }),
       alEvento: (evento) => eventi.push(evento),
@@ -135,4 +136,25 @@ test("senza accesso il turno finisce e dice dove collegare Gemini; interrompere 
 
 test("i modi dei permessi di Shinka diventano i modi di Antigravity", () => {
   assert.deepEqual((["chiedi", "modifiche-libere", "automatico", "senza-permessi"] as const).map(modoDiGemini), ["default", "accept-edits", "auto", "auto"]);
+});
+
+test("le domande di Gemini compaiono nella scheda di Shinka, e la risposta torna come valore della scelta; anche scritta in chat", async (t) => {
+  const { conversazione, eventi } = apri(t);
+  conversazione.invia("Fammi una domanda");
+  await finche(() => eventi.some((evento) => evento.tipo === "domande-poste"), "la scheda delle domande compare");
+  assert.deepEqual(eventi.find((evento) => evento.tipo === "domande-poste"), {
+    tipo: "domande-poste",
+    idDomande: "q1",
+    domande: [{ domanda: "Che colore vuoi?", intestazione: "Che colore vuoi?", opzioni: [{ etichetta: "Rosso" }, { etichetta: "Blu" }], piuScelte: false }],
+  });
+  // L'azione dello strumento delle domande non si mostra: c'è la scheda.
+  assert.equal(conversazione.rispondiDomande("q1", { tipo: "risposte", risposte: ["Blu"] }), true);
+  await finche(() => conclusi(eventi) === 1, "il turno finisce");
+  assert.match(testi(eventi).at(-1) ?? "", /Risposta: \{"action":"accept","content":\{"q1":"2"\}\}/);
+
+  conversazione.invia("Un'altra domanda");
+  await finche(() => eventi.filter((evento) => evento.tipo === "domande-poste").length === 2, "la seconda scheda compare");
+  conversazione.invia("Verde, grazie");
+  await finche(() => conclusi(eventi) === 2, "il secondo turno finisce");
+  assert.match(testi(eventi).at(-1) ?? "", /"content":\{"q1_other":"Verde, grazie"\}/);
 });

@@ -5,14 +5,14 @@
  * 127.0.0.1, con un gettone che solo lei conosce, e passa i messaggi MCP avanti e indietro.
  *
  * Lato conversazione, `PonteStrumenti` apre la porta e, per ogni processo che si collega, fa
- * nascere il server dello spazio chiesto e lo collega al processo.
+ * nascere il server dello spazio chiesto (dalla raccolta degli strumenti, ADR 0076) e lo collega.
  */
 
-import type { McpServerConfig } from "@anthropic-ai/claude-agent-sdk";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
+import type { Collegabile } from "../raccolta-strumenti.ts";
 
 /** Il file di questo ponte, da far avviare ad Antigravity con Node. */
 export const PERCORSO_DEL_PONTE = fileURLToPath(import.meta.url);
@@ -28,17 +28,17 @@ export interface ServerMcpAcp {
 export class PonteStrumenti {
   readonly #server: Server;
   readonly #gettone = randomBytes(24).toString("hex");
-  readonly #crea: (spazio: string) => McpServerConfig | undefined;
+  readonly #crea: (spazio: string) => Collegabile | undefined;
   readonly #aperti = new Set<Socket>();
   #porta = 0;
 
-  private constructor(crea: (spazio: string) => McpServerConfig | undefined) {
+  private constructor(crea: (spazio: string) => Collegabile | undefined) {
     this.#crea = crea;
     this.#server = createServer((socket) => this.#collegato(socket));
   }
 
   /** Apre la porta. `crea` fa nascere il server di uno spazio, nuovo per ogni collegamento. */
-  static async apri(crea: (spazio: string) => McpServerConfig | undefined): Promise<PonteStrumenti> {
+  static async apri(crea: (spazio: string) => Collegabile | undefined): Promise<PonteStrumenti> {
     const ponte = new PonteStrumenti(crea);
     await new Promise<void>((risolvi, rifiuta) => {
       ponte.#server.once("error", rifiuta);
@@ -92,13 +92,14 @@ export class PonteStrumenti {
       }
       const atteso = Buffer.from(this.#gettone);
       const dato = Buffer.from(typeof saluto.gettone === "string" ? saluto.gettone : "");
-      const configurazione = typeof saluto.spazio === "string" ? this.#crea(saluto.spazio) : undefined;
-      if (dato.length !== atteso.length || !timingSafeEqual(dato, atteso) || configurazione === undefined || configurazione.type !== "sdk" || !("instance" in configurazione)) {
+      const giusto = dato.length === atteso.length && timingSafeEqual(dato, atteso);
+      const server = giusto && typeof saluto.spazio === "string" ? this.#crea(saluto.spazio) : undefined;
+      if (server === undefined) {
         socket.destroy();
         return;
       }
       if (resto.length > 0) socket.unshift(resto);
-      void configurazione.instance.connect(new StdioServerTransport(socket, socket)).then(() => socket.resume());
+      void server.connect(new StdioServerTransport(socket, socket)).then(() => socket.resume());
     };
     socket.on("data", allaPrimaRiga);
   }

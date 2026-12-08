@@ -6,7 +6,11 @@
 
 import type { EventoConversazione } from "../../protocollo/eventi.ts";
 import { IMPEGNI, type ComandoDisponibile, type Impegno, type ModelloDisponibile } from "../../protocollo/impostazioni.ts";
+import { SPAZIO_ESTESI, STRUMENTO_USA } from "../raccolta-strumenti.ts";
 import { LIMITE_ESITO } from "../traduzione.ts";
+
+/** Lo strumento di Antigravity che pone domande al proprietario: le mostra la scheda di Shinka, non un'azione. */
+export const STRUMENTO_DOMANDE_GEMINI = "ask_question";
 
 type Campi = Record<string, unknown>;
 
@@ -29,7 +33,13 @@ export function azioneDi(chiamata: Campi, spazi: readonly string[]): { strumento
   const percorso = testo(argomenti.Path ?? argomenti.AbsolutePath ?? argomenti.TargetFile ?? (chiamata.locations as { path?: unknown }[] | undefined)?.[0]?.path);
   for (const spazio of [...spazi].sort((a, b) => b.length - a.length)) {
     const prefisso = `mcp_${spazio}_`;
-    if (nome.startsWith(prefisso)) return { strumento: `mcp__${spazio}__${nome.slice(prefisso.length)}`, ingresso: argomenti };
+    if (!nome.startsWith(prefisso)) continue;
+    const strumento = nome.slice(prefisso.length);
+    // Uno strumento esteso si mostra, e si consente, come se fosse chiamato direttamente (ADR 0076).
+    if (spazio === SPAZIO_ESTESI && strumento === STRUMENTO_USA && typeof argomenti.server === "string" && typeof argomenti.nome === "string") {
+      return { strumento: `mcp__${argomenti.server}__${argomenti.nome}`, ingresso: argomenti.argomenti ?? {} };
+    }
+    return { strumento: `mcp__${spazio}__${strumento}`, ingresso: argomenti };
   }
   switch (chiamata.kind) {
     case "execute":
@@ -136,7 +146,7 @@ export class TraduzioneGemini {
         return [];
       case "tool_call": {
         const id = testo(aggiornamento.toolCallId);
-        if (id === "") return [];
+        if (id === "" || aggiornamento.name === STRUMENTO_DOMANDE_GEMINI) return [];
         const eventi = this.chiudi();
         this.#inCorso.set(id, aggiornamento);
         eventi.push({ tipo: "azione-iniziata", idAzione: id, ...azioneDi(aggiornamento, this.#spazi()) });
@@ -148,6 +158,7 @@ export class TraduzioneGemini {
       }
       case "tool_call_update": {
         const id = testo(aggiornamento.toolCallId);
+        if (aggiornamento.name === STRUMENTO_DOMANDE_GEMINI) return [];
         if (aggiornamento.status !== "completed" && aggiornamento.status !== "failed") {
           if (this.#inCorso.has(id)) this.#inCorso.set(id, { ...this.#inCorso.get(id), ...aggiornamento });
           return [];
