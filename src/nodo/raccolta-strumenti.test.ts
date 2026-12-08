@@ -20,7 +20,7 @@ async function collegati(server: Collegabile | undefined): Promise<Client> {
 }
 
 test("gli strumenti troppo lunghi non si dichiarano: si raggiungono con «estesi», e l'indice li elenca (ADR 0076)", async (t) => {
-  assert.ok(misura({ description: lungo.description, inputSchema: {} }) > MISURA_DIRETTA);
+  assert.ok(misura({ description: lungo.description, inputSchema: { type: "object" } }) > MISURA_DIRETTA);
   const nonPartiti: string[] = [];
   const raccolta = await RaccoltaStrumenti.apri(
     {
