@@ -28,7 +28,7 @@
     "@fastify/cookie": "^11.1.5",
     "@fastify/static": "^10.1.10",
     "@fastify/websocket": "^11.3.7",
-    "@openai/codex": "0.170.0",
+    "@openai/codex": "0.177.3",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "fastify": "^5.12.8",
