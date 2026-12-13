@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { STRUMENTI_DELLA_LISTA } from "../protocollo/cose-da-fare.ts";
 import { ISTRUZIONI_DISEGNI } from "../protocollo/disegni.ts";
+import { ISTRUZIONI_DOMANDE } from "./nomi-degli-strumenti.ts";
 import { test } from "node:test";
 import type { ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
 import {
@@ -102,8 +103,8 @@ test("un progetto lavora con Claude Code completo, nella sua cartella", () => {
     nessunPermesso,
   );
   assert.equal(opzioni.cwd, "/home/node/progetti/videogioco");
-  // Alle istruzioni di Claude Code si aggiunge solo il compito di tenere lo stato del progetto.
-  assert.deepEqual(opzioni.systemPrompt, { type: "preset", preset: "claude_code", append: `${ISTRUZIONI_DI_PROGETTO}\n\n${ISTRUZIONI_DISEGNI}`, snapshot: false });
+  // Il progetto aggiunge le istruzioni sullo stato, sui disegni e sulle domande.
+  assert.deepEqual(opzioni.systemPrompt, { type: "preset", preset: "claude_code", append: `${ISTRUZIONI_DI_PROGETTO}\n\n${ISTRUZIONI_DISEGNI}\n\n${ISTRUZIONI_DOMANDE}`, snapshot: false });
   assert.match(ISTRUZIONI_DI_PROGETTO, /STATO\.md/);
   assert.match(ISTRUZIONI_DI_PROGETTO, /mai password, chiavi o altri segreti/);
   assert.deepEqual(opzioni.tools, { type: "preset", preset: "claude_code" });
@@ -227,7 +228,7 @@ test("il browser del PC: in «Chiedi sempre» e «Modifiche libere» ogni azione
   assert.deepEqual(opzioni.systemPrompt, {
     type: "preset",
     preset: "claude_code",
-    append: ISTRUZIONI_DI_PROGETTO + "\n\n" + ISTRUZIONI_DISEGNI + "\n\n" + ISTRUZIONI_BROWSER_DEL_PC,
+    append: ISTRUZIONI_DI_PROGETTO + "\n\n" + ISTRUZIONI_DISEGNI + "\n\n" + ISTRUZIONI_DOMANDE + "\n\n" + ISTRUZIONI_BROWSER_DEL_PC,
     snapshot: false,
   });
   assert.match(ISTRUZIONI_BROWSER_DEL_PC, /non scrivere mai nomi utente, password o codici/);
