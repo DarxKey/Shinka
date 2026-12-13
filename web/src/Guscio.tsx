@@ -334,7 +334,7 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
           key={base}
           base={base}
           titolo="Home"
-          {...(numero === 1 ? {} : { sottotitolo: `Chat ${numero}` })}
+          {...(numero === 1 ? {} : { sottotitolo: chatHome.find((chat) => chat.numero === numero)?.titolo ?? "Nuova chat" })}
           segnaposto="Scrivi alla Home…"
           seVuota={
             numero === 1
@@ -343,7 +343,7 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
           }
           comando={comandoNuovoArgomento(base)}
           menu={menu}
-          schede={<SchedeDelleChat aperte={chatHome} scelta={numero} allaScelta={(scelta) => scegliChat(undefined, scelta)} />}
+          schede={<SchedeDelleChat titoloPrincipale={quadro.home?.titoloChat} aperte={chatHome} scelta={numero} allaScelta={(scelta) => scegliChat(undefined, scelta)} />}
           strumenti={
             <>
               <PulsanteNuovaChat aperte={chatHome} allApertura={(scelta) => scegliChat(undefined, scelta)} />
@@ -429,9 +429,9 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
           key={idConversazione}
           base={baseDelProgetto(idConversazione)}
           titolo={progetto.nome}
-          sottotitolo={`${progetto.nomeAmbiente} · ${progetto.cartella}${numero === 1 ? "" : ` · chat ${numero}`}`}
+          sottotitolo={`${progetto.nomeAmbiente} · ${progetto.cartella}${numero === 1 ? "" : ` · ${chatAperte.find((chat) => chat.numero === numero)?.titolo ?? "Nuova chat"}`}`}
           {...(condizioneChat === undefined ? {} : { condizione: { parola: condizioneInParole(condizioneChat), tono: TONI[condizioneChat] } })}
-          schede={<SchedeDelleChat idProgetto={progetto.id} aperte={chatAperte} scelta={numero} allaScelta={(scelta) => scegliChat(progetto.id, scelta)} />}
+          schede={<SchedeDelleChat titoloPrincipale={progetto.titoloChat} idProgetto={progetto.id} aperte={chatAperte} scelta={numero} allaScelta={(scelta) => scegliChat(progetto.id, scelta)} />}
           segnaposto={`Scrivi a ${progetto.nome}…`}
           seVuota="Questa conversazione è ancora vuota."
           {...(spento

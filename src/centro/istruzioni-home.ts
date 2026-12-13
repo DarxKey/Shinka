@@ -1,5 +1,6 @@
 /** Come è configurata la conversazione della Home: impostazioni di partenza, strumenti, istruzioni. */
 
+import { ISTRUZIONI_TITOLO } from "../protocollo/chat-parallele.ts";
 import { ISTRUZIONI_DOMANDE } from "../nodo/nomi-degli-strumenti.ts";
 import type { ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
 import { GRUPPO_SKILL } from "../protocollo/skill.ts";
@@ -53,6 +54,7 @@ export const STRUMENTI_HOME_SENZA_RICHIESTA = [
   // Cercare uno strumento ne carica solo la descrizione: non fa nulla.
   "ToolSearch",
   ...STRUMENTI_COMUNI_SENZA_RICHIESTA.filter((nome) => !STRUMENTI_SOLO_DEI_PROGETTI.includes(nome)).map(nostro),
+  nostro("intitola_chat"),
   nostro("elenca_ambienti"),
   nostro("elenca_progetti"),
   nostro("leggi_progetto"),
@@ -235,7 +237,7 @@ export function istruzioniHome(ora: Date = new Date(), opzioni: { sviluppo?: boo
   const quando = new Intl.DateTimeFormat("it-IT", { dateStyle: "full", timeStyle: "short" }).format(ora);
   const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Lo sviluppo di Shinka sta prima delle regole che valgono sempre, che chiudono le istruzioni.
-  const conIDisegni = ISTRUZIONI.replace("\n\n## Sempre\n", `\n\n${ISTRUZIONI_DOMANDE.replace(/^# /, "## ")}\n\n${ISTRUZIONI_DISEGNI.replace(/^# /, "## ")}\n\n## Sempre\n`);
+  const conIDisegni = ISTRUZIONI.replace("\n\n## Sempre\n", `\n\n${ISTRUZIONI_TITOLO.replace(/^# /, "## ")}\n\n${ISTRUZIONI_DOMANDE.replace(/^# /, "## ")}\n\n${ISTRUZIONI_DISEGNI.replace(/^# /, "## ")}\n\n## Sempre\n`);
   const istruzioni = opzioni.sviluppo === true ? conIDisegni.replace("\n\n## Sempre\n", `\n\n${ISTRUZIONI_SVILUPPO}\n\n## Sempre\n`) : conIDisegni;
   return `${istruzioni}\n- All'avvio di questa seduta era ${quando} (fuso ${fuso}). Per l'ora esatta usa il comando \`date\`.`;
 }

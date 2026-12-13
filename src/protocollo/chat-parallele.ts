@@ -41,3 +41,8 @@ export function primoNumeroLibero(aperte: readonly number[]): number | undefined
   }
   return undefined;
 }
+
+/** Istruzioni comuni ai motori che parlano direttamente con il proprietario. */
+export const ISTRUZIONI_TITOLO = `# Titolo della chat
+
+Appena capisci il tema della prima richiesta, chiama intitola_chat una volta con un titolo concreto di poche parole, come «Backup del NAS». Evita formule generiche, dati personali e segreti. Se la chat è già avviata senza un titolo dato da te, fallo alla prima occasione. Non ripeterlo a ogni turno. Questo titolo riguarda solo la scheda e non archivia né cambia argomento.`;

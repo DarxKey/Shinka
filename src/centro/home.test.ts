@@ -192,6 +192,7 @@ test("un argomento vuoto è già quello nuovo, e se se ne riprende un altro non 
   assert.equal(await banco.casa.riapri(primo), undefined);
   assert.equal(banco.casa.idArgomentoAperto, primo);
   assert.equal(banco.conversazioniHome.length, 4);
+  assert.equal(banco.casa.titoloChat, SCRIPT.titolo);
   assert.equal(banco.argomenti.trova(vuoto), undefined);
   assert.equal(existsSync(join(banco.cartella, "conversazioni", "argomenti", `${vuoto}.jsonl`)), false);
   assert.equal(banco.argomenti.archiviati().some((voce) => voce.id === primo), false);

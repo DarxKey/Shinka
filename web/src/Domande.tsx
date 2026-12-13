@@ -1,5 +1,5 @@
 /**
- * La scheda delle domande di Claude: per ciascuna le risposte che propone, da toccare, e "Altro"
+ * La scheda delle domande: per ciascuna le risposte che propone, da toccare, e "Altro"
  * per scriverne una propria. Le risposte partono tutte insieme; si possono anche saltare, oppure
  * dare scrivendo un messaggio, che vale come risposta.
  */
@@ -15,7 +15,7 @@ type ElementoDomande = Extract<Elemento, { tipo: "domande" }>;
 
 const CHIUSE: Record<Exclude<EsitoDomande, "risposte">, string> = {
   "in-chat": "Hai risposto con un messaggio.",
-  saltate: "Hai saltato le domande: Claude va avanti con scelte sue.",
+  saltate: "Hai saltato le domande.",
   annullate: "Le domande non aspettano più: il turno si è chiuso prima della risposta.",
 };
 
@@ -23,7 +23,7 @@ export function SchedaDomande({ elemento }: { elemento: ElementoDomande }): Reac
   const solaLettura = useSolaLettura();
   if (elemento.esito !== undefined) return <DomandeChiuse elemento={elemento} />;
   if (solaLettura) {
-    return <div className="riga nota">Claude ha posto {elemento.domande.length === 1 ? "una domanda" : `${elemento.domande.length} domande`}, che aspettano una risposta.</div>;
+    return <div className="riga nota">{elemento.domande.length === 1 ? "Una domanda in attesa di risposta." : `${elemento.domande.length} domande in attesa di risposta.`}</div>;
   }
   return <DomandeAperte elemento={elemento} />;
 }

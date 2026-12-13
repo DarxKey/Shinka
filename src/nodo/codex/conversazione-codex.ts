@@ -947,7 +947,7 @@ export class ConversazioneCodex implements PortaConversazione {
     const esito = await this.#domande.poni(domande, id, segnale);
     if (segnale.aborted || esito.esito === "annullate" || !this.#inTurno) return;
     const testo = esito.esito === "risposte"
-      ? domande.map((voce, i) => voce.domanda + " " + (esito.risposte[i] ?? "")).join("\n")
+      ? esito.risposte.map((testo, i) => domande.length === 1 ? testo : `${i + 1}. ${testo}`).join("\n")
       : esito.esito === "in-chat" ? esito.testo : "Ho saltato le domande. Procedi dove puoi senza la mia risposta.";
     this.#manda([testo], [], undefined);
   }

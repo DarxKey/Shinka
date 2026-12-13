@@ -85,3 +85,15 @@ test("un progetto sa dei disegni nelle risposte; chi svolge un incarico no, perc
   const incarico = configurazioneDiProgetto(cartella, undefined, { permessi: "chiedi" }, () => {}, () => {}, { incarico: true });
   assert.doesNotMatch(incarico.istruzioniAggiunte ?? "", /# Disegni nelle risposte/);
 });
+
+test("una chat di progetto può dare un titolo alla propria scheda senza chiedere permessi", async (t) => {
+  const { StrumentiPerCodex } = await import("./codex/strumenti.ts");
+  const eventi: EventoConversazione[] = [];
+  const cfg = configurazioneDiProgetto(await cartellaDiProgetto(t), undefined, IMPOSTAZIONI_DI_PROGETTO,
+    (evento) => eventi.push(evento), () => {}, { chiama: async () => { throw new Error("Il titolo resta nella chat"); } });
+  assert.ok(cfg.strumentiSenzaRichiesta.includes("mcp__shinka__intitola_chat"));
+  const strumenti = await StrumentiPerCodex.apri(cfg.strumentiNostri!());
+  t.after(() => strumenti.chiudi());
+  assert.ok((await strumenti.esegui("shinka", "intitola_chat", { titolo: "  Ricerca\nricette  " })).success);
+  assert.deepEqual(eventi, [{ tipo: "titolo-chat", titolo: "Ricerca ricette" }]);
+});

@@ -54,6 +54,7 @@ export class Canale {
   /** Quante pagine dell'interfaccia stanno seguendo questa conversazione. */
   #pagine = 0;
   #turniAperti = 0;
+  #titoloChat: string | undefined;
   /** Quando il proprietario ha scritto l'ultima volta in questa conversazione. */
   #ultimoMessaggioIl: string | undefined;
   #versione: string;
@@ -159,6 +160,7 @@ export class Canale {
       aperti.clear();
     }
     this.#turniAperti = 0;
+    this.#titoloChat = undefined;
     for (const { evento } of resto) this.#annota(evento);
   }
 
@@ -234,6 +236,11 @@ export class Canale {
     return this.#ricordati.get(tipo);
   }
 
+  /** Prima la richiesta, poi il titolo dato dal motore. Si ricostruisce anche dopo un taglio. */
+  get titoloChat(): string | undefined {
+    return this.#titoloChat;
+  }
+
   get archiviati(): readonly EventoArchiviato[] {
     return this.#archiviati;
   }
@@ -279,6 +286,15 @@ export class Canale {
   /** Tiene il conto di ciò che comincia e di ciò che si conclude. */
   #annota(evento: EventoConversazione): void {
     switch (evento.tipo) {
+      case "messaggio-proprietario": {
+        if (this.#titoloChat !== undefined) break;
+        const testo = evento.testo.replace(/^\[Sviluppo di Shinka[^\]]*\]\s*/, "").trim().split("\n")[0]?.replace(/\s+/g, " ");
+        if (testo) this.#titoloChat = testo.length <= 60 ? testo : testo.slice(0, 57).trimEnd() + "…";
+        break;
+      }
+      case "titolo-chat":
+        if (evento.titolo.trim()) this.#titoloChat = evento.titolo.trim().slice(0, 64);
+        break;
       case "testo-iniziato":
         this.#testiAperti.add(evento.idTesto);
         break;

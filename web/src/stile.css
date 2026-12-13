@@ -440,6 +440,13 @@ pre {
   color: var(--tenue);
 }
 
+.titolo-scheda {
+  max-width: min(16rem, 43vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scheda-chat[aria-current="true"] > button.nome-scheda {
   color: var(--testo);
   font-weight: 600;

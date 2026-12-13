@@ -1,8 +1,9 @@
-import { ISTRUZIONI_DOMANDE } from "./nomi-degli-strumenti.ts";
 /** Come è configurata la conversazione di un progetto, uguale in ogni ambiente. */
 
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { ISTRUZIONI_TITOLO } from "../protocollo/chat-parallele.ts";
+import { ISTRUZIONI_DOMANDE } from "./nomi-degli-strumenti.ts";
 import type { EventoConversazione } from "../protocollo/eventi.ts";
 import type { ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
 import { FILE_STATO_DELLO_SVILUPPO, FILE_STATO_PROGETTO, STATO_PROGETTO_MASSIMO } from "../protocollo/progetti.ts";
@@ -259,15 +260,15 @@ export function configurazioneDiProgetto(
         ? []
         : incarico
           ? [ISTRUZIONI_COLLEGATE]
-          : [ISTRUZIONI_MEMORIA_E_SKILL, ISTRUZIONI_ANTEPRIMA, ISTRUZIONI_COLLEGATE, ISTRUZIONI_INCARICHI]),
+          : [ISTRUZIONI_TITOLO, ISTRUZIONI_MEMORIA_E_SKILL, ISTRUZIONI_ANTEPRIMA, ISTRUZIONI_COLLEGATE, ISTRUZIONI_INCARICHI]),
       ...(servizi.estensioni === undefined ? [] : [ISTRUZIONI_ESTENSIONI]),
       ...(servizi.browserDelPc === true ? [ISTRUZIONI_BROWSER_DEL_PC] : []),
     ]).join("\n\n"),
     strumenti: "claude-code",
     // Memoria e skill sono compiti che Shinka dà a Claude: usarli non chiede consenso.
     // Un comando su un host con una credenziale del vault segue invece il modo dei permessi.
-    strumentiSenzaRichiesta: servizi.chiama === undefined || nelBrowser ? [] : STRUMENTI_COMUNI_SENZA_RICHIESTA.map(nomePerHarness),
-    ...(chiama === undefined || nelBrowser ? {} : { strumentiNostri: () => ({ [GRUPPO_STRUMENTI]: creaStrumentiDiProgetto(chiama, { installazione: diShinka, incarico }) }) }),
+    strumentiSenzaRichiesta: servizi.chiama === undefined || nelBrowser ? [] : [...STRUMENTI_COMUNI_SENZA_RICHIESTA, "intitola_chat"].map(nomePerHarness),
+    ...(chiama === undefined || nelBrowser ? {} : { strumentiNostri: () => ({ [GRUPPO_STRUMENTI]: creaStrumentiDiProgetto(chiama, { installazione: diShinka, incarico, alEvento }) }) }),
     ...(servizi.cartellaSkill === undefined ? {} : { cartellaSkill: servizi.cartellaSkill }),
     ...(servizi.estensioni === undefined ? {} : { estensioni: servizi.estensioni }),
     ...(servizi.browserDelPc === true ? { browserDelPc: true } : {}),

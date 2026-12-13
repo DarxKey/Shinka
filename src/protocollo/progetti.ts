@@ -84,7 +84,8 @@ export interface VoceProgetto extends Progetto, Partial<IndiceArchivio> {
   /** Vero se il lavoro fatto offline nel suo ambiente sta arrivando: finché non arriva, non gli si scrive (ADR 0056). */
   offlineInArrivo?: true;
   /** Le chat parallele aperte (ADR 0052), con la condizione di ciascuna. */
-  chat?: { numero: number; condizione: CondizioneProgetto }[];
+  chat?: { numero: number; condizione: CondizioneProgetto; titolo?: string | undefined }[];
+  titoloChat?: string | undefined;
   /** Quando il proprietario ha scritto l'ultima volta al progetto, in una qualunque delle sue chat. */
   ultimoMessaggioIl?: string;
 }

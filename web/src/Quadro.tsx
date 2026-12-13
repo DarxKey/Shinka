@@ -34,7 +34,8 @@ export interface Quadro {
 export interface VistaHome {
   condizione: CondizioneProgetto;
   complessiva?: CondizioneProgetto;
-  chat?: { numero: number; condizione: CondizioneProgetto }[];
+  chat?: { numero: number; condizione: CondizioneProgetto; titolo?: string | undefined }[];
+  titoloChat?: string | undefined;
 }
 
 const QUADRO_VUOTO: Quadro = {

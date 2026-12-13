@@ -1,4 +1,8 @@
 /** Prova con l'accesso ChatGPT dell'ambiente. Usa una cartella temporanea e risponde alla scheda. */
+import { createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
+import { strumentoTitolo } from "../nodo/strumenti-comuni.ts";
+import { ISTRUZIONI_TITOLO } from "../protocollo/chat-parallele.ts";
+import { ISTRUZIONI_DOMANDE } from "../nodo/nomi-degli-strumenti.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,9 +15,15 @@ const eventi: EventoConversazione[] = [];
 const conversazione = new ConversazioneCodex({
   cartella,
   istruzioni: "claude-code",
-  istruzioniAggiunte: "Rispondi brevemente in italiano.",
+  istruzioniAggiunte: [ISTRUZIONI_TITOLO, ISTRUZIONI_DOMANDE].join("\n\n"),
   strumenti: "claude-code",
-  strumentiSenzaRichiesta: [],
+  strumentiSenzaRichiesta: ["mcp__shinka__intitola_chat"],
+  strumentiNostri: () => ({
+    shinka: createSdkMcpServer({
+      name: "shinka", version: "1.0.0",
+      tools: [strumentoTitolo((evento) => { eventi.push(evento); console.log(evento); })],
+    }),
+  }),
   impostazioni: { permessi: "chiedi", impegno: "low" },
   alIdSessione: () => {},
   alEvento: (evento) => {
@@ -29,6 +39,7 @@ try {
   conversazione.invia("Prima di procedere chiedimi di scegliere fra Rosso e Blu. Dopo la mia scelta rispondi solo col colore scelto.");
   for (const fine = Date.now() + 90000; Date.now() < fine && !eventi.some(e => e.tipo === "turno-concluso"); )
     await new Promise(fatto => setTimeout(fatto, 100));
+  assert.ok(eventi.some(e => e.tipo === "titolo-chat"));
   assert.ok(eventi.some(e => e.tipo === "domande-poste" && e.domande[0]?.opzioni.length === 2));
   assert.ok(eventi.some(e => e.tipo === "testo-concluso" && /^blu[.!]?$/i.test(e.testo.trim())));
 } finally {

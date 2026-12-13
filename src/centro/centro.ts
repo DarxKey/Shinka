@@ -1592,7 +1592,7 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
         condizione: home.condizione,
         complessiva: home.condizioneComplessiva,
         argomento: { id: home.idArgomentoAperto, ...home.canale.indice },
-        ...(chat.length === 0 ? {} : { chat }),
+        ...(chat.length === 0 ? {} : { chat, titoloChat: home.titoloChat }),
       };
       const testo = JSON.stringify(vista);
       if (testo === ultimaHome) return;

@@ -4,7 +4,7 @@
  * archivia l'argomento della chat; in un progetto ne cancella la storia, e lo chiede prima.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CHAT_MASSIME } from "../../src/protocollo/chat-parallele.ts";
 import type { CondizioneProgetto } from "../../src/protocollo/progetti.ts";
 import { apriChatParallela, chiudiChatParallela } from "./api.ts";
@@ -13,6 +13,7 @@ import { condizioneInParole } from "./descrivi.ts";
 /** Una chat parallela aperta, con la sua condizione. */
 export interface ChatAperta {
   numero: number;
+  titolo?: string | undefined;
   condizione: CondizioneProgetto;
 }
 
@@ -82,16 +83,26 @@ export function PulsanteNuovaChat({
 export function SchedeDelleChat({
   idProgetto,
   aperte,
+  titoloPrincipale,
   scelta,
   allaScelta,
 }: {
   idProgetto?: string;
   aperte: readonly ChatAperta[];
+  titoloPrincipale: string | undefined;
   scelta: number;
   allaScelta: (numero: number) => void;
 }): ReactNode {
   const [daConfermare, setDaConfermare] = useState<number>();
   const [errore, setErrore] = useState<string>();
+  const barra = useRef<HTMLElement>(null);
+  const principale = titoloPrincipale ?? "Nuova chat";
+  const titoli = [principale, ...aperte.map((chat) => chat.titolo ?? "Nuova chat")];
+  const nomi = titoli.map((titolo, i) => titoli.indexOf(titolo) === i ? titolo : titolo + " (" + (i + 1) + ")");
+  const ordine = JSON.stringify(nomi);
+  useEffect(() => {
+    barra.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [scelta, ordine, daConfermare]);
   if (aperte.length === 0) return null;
 
   const chiudi = (numero: number): void => {
@@ -102,22 +113,22 @@ export function SchedeDelleChat({
   };
 
   return (
-    <nav className="schede-chat" aria-label="Chat">
+    <nav ref={barra} className="schede-chat" aria-label="Chat">
       <span className="scheda-chat" aria-current={scelta === 1}>
-        <button type="button" className="nome-scheda" onClick={() => allaScelta(1)}>
-          Principale
+        <button type="button" className="nome-scheda" title={principale} onClick={() => allaScelta(1)}>
+          <span className="titolo-scheda">{nomi[0]}</span>
         </button>
       </span>
-      {aperte.map((chat) => (
+      {aperte.map((chat, indice) => (
         <span key={chat.numero} className="scheda-chat" aria-current={scelta === chat.numero}>
           <button
             type="button"
             className="nome-scheda"
-            title={chat.condizione === "fermo" ? undefined : condizioneInParole(chat.condizione)}
+            title={[nomi[indice + 1], chat.condizione === "fermo" ? "" : condizioneInParole(chat.condizione)].filter(Boolean).join(" · ")}
             onClick={() => allaScelta(chat.numero)}
           >
             {chat.condizione !== "fermo" && <span className={`pallino-scheda ${chat.condizione}`} aria-label={condizioneInParole(chat.condizione)} />}
-            Chat {chat.numero}
+            <span className="titolo-scheda">{nomi[indice + 1]}</span>
           </button>
           {daConfermare === chat.numero ? (
             <span className="conferma-chiusura-chat">
@@ -133,7 +144,7 @@ export function SchedeDelleChat({
             <button
               type="button"
               className="chiudi-scheda"
-              aria-label={`Chiudi la chat ${chat.numero}`}
+              aria-label={`Chiudi la chat ${nomi[indice + 1]}`}
               title={
                 idProgetto === undefined
                   ? "Chiudi la chat: il suo argomento va tra gli archiviati, con titolo e riassunto"

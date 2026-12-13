@@ -206,7 +206,7 @@ test("il sondaggio asincrono di Codex è una sola scheda e la risposta entra nel
   assert.equal(eventi.some((e) => e.tipo === "testo-iniziato"), false);
   assert.ok(conversazione.rispondiDomande("s2", { tipo: "risposte", risposte: ["Blu"] }));
   await finche(() => eventi.some((e) => e.tipo === "turno-concluso"), "il turno finisce");
-  assert.ok(eventi.some((e) => e.tipo === "testo-concluso" && e.testo === "Nel turno è entrato: Colore? Blu"));
+  assert.ok(eventi.some((e) => e.tipo === "testo-concluso" && e.testo === "Nel turno è entrato: Blu"));
   assert.equal(eventi.filter((e) => e.tipo === "turno-iniziato").length, 1);
 });
 

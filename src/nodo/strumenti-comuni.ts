@@ -4,6 +4,7 @@
  */
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
+import type { EventoConversazione } from "../protocollo/eventi.ts";
 import { z } from "zod";
 import { PERCORSO_ANTEPRIMA_MASSIMO } from "../protocollo/anteprima.ts";
 import { IMPEGNI } from "../protocollo/impostazioni.ts";
@@ -132,6 +133,19 @@ function esecutore(chiama: ChiamaStrumento) {
       });
     }
   };
+}
+
+/** Il titolo viaggia con gli eventi della conversazione, anche su un nodo remoto. */
+export function strumentoTitolo(pubblica: (evento: EventoConversazione) => void) {
+  return tool(
+    "intitola_chat",
+    "Dà alla scheda di questa chat un titolo breve che descrive l’argomento. Mai segreti o dati personali.",
+    { titolo: z.string().trim().min(1).max(64) },
+    async ({ titolo }) => {
+      pubblica({ tipo: "titolo-chat", titolo: titolo.replace(/\s+/g, " ").trim() });
+      return { content: [{ type: "text" as const, text: "Titolo aggiornato." }] };
+    },
+  );
 }
 
 /** Le definizioni degli strumenti comuni, da mettere in un gruppo di strumenti. */
@@ -576,7 +590,7 @@ function definizioneIncarico(chiama: ChiamaStrumento) {
  * per proporre la versione al gateway. La conversazione di un incarico non affida altri incarichi e
  * non installa: quello lo fa chi guida.
  */
-export function creaStrumentiDiProgetto(chiama: ChiamaStrumento, opzioni: { installazione?: boolean; incarico?: boolean } = {}) {
+export function creaStrumentiDiProgetto(chiama: ChiamaStrumento, opzioni: { installazione?: boolean; incarico?: boolean; alEvento?: (evento: EventoConversazione) => void } = {}) {
   // Sempre caricati: dietro la ricerca degli strumenti Claude non li userebbe di sua iniziativa.
   return createSdkMcpServer({
     name: GRUPPO_STRUMENTI,
@@ -588,6 +602,7 @@ export function creaStrumentiDiProgetto(chiama: ChiamaStrumento, opzioni: { inst
       opzioni.incarico === true
         ? definizioniCollegate(chiama)
         : [
+            ...(opzioni.alEvento === undefined ? [] : [strumentoTitolo(opzioni.alEvento)]),
             ...definizioniComuni(chiama),
             definizioneAnteprima(chiama),
             definizioneAvvioApplicazione(chiama),

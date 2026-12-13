@@ -260,3 +260,19 @@ test("la proposta di un'estensione rimasta senza risposta al riavvio resta in at
   const secondo = await Canale.apri(file);
   assert.equal(secondo.archiviati.length, 3);
 });
+
+test("il titolo sostituisce la prima richiesta e segue la storia al riavvio e al taglio", async (t) => {
+  const file = await fileProvvisorio(t);
+  const canale = await Canale.apri(file);
+  assert.equal(canale.titoloChat, undefined);
+  canale.pubblica({ tipo: "messaggio-proprietario", id: "a", testo: "  Calcola le spese\nAltre informazioni" });
+  assert.equal(canale.titoloChat, "Calcola le spese");
+  canale.pubblica({ tipo: "titolo-chat", titolo: "Spese di viaggio" });
+  canale.pubblica({ tipo: "messaggio-proprietario", id: "b", testo: "E il treno?" });
+  const riaperto = await Canale.apri(file);
+  assert.equal(riaperto.titoloChat, "Spese di viaggio");
+  riaperto.taglia(2);
+  assert.equal(riaperto.titoloChat, "Calcola le spese");
+  riaperto.taglia(1);
+  assert.equal(riaperto.titoloChat, undefined);
+});

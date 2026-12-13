@@ -204,6 +204,8 @@ export type EventoConversazione =
     }
   /** Qualcosa è andato storto fuori dal normale corso del turno. */
   | { tipo: "errore"; messaggio: string }
+  /** Il titolo per la scheda della conversazione. */
+  | { tipo: "titolo-chat"; titolo: string }
   /** Un'informazione di Shinka nella conversazione, che non è né di Claude né del proprietario. */
   | { tipo: "nota"; testo: string }
   /** La Home propone di aprire un progetto: nulla nasce finché il proprietario non conferma. */

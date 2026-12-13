@@ -27,7 +27,7 @@ import { IMPEGNI, type Impegno, type ModoPermessi } from "../protocollo/impostaz
 import type { Ambiente } from "../protocollo/nodi.ts";
 import type { VoceProgetto } from "../protocollo/progetti.ts";
 import { GRUPPO_STRUMENTI, type ChiamaStrumento } from "../protocollo/strumenti.ts";
-import { definizioniApplicazione, definizioniComuni, DESCRIZIONE_DEL_COMANDO } from "../nodo/strumenti-comuni.ts";
+import { definizioniApplicazione, definizioniComuni, strumentoTitolo, DESCRIZIONE_DEL_COMANDO } from "../nodo/strumenti-comuni.ts";
 import type { RegistroAmbienti } from "./ambienti.ts";
 import { inPocheRighe, type Estensioni, type RichiestaEstensione } from "./estensioni.ts";
 import { eSkillDiShinka } from "../nodo/profili.ts";
@@ -813,6 +813,7 @@ interface ArgomentiEstensione {
  * servono, con ToolSearch, come quelli delle estensioni: il contesto iniziale resta leggero.
  */
 export const STRUMENTI_HOME_SEMPRE_CARICATI: readonly string[] = [
+  "intitola_chat",
   "elenca_ambienti",
   "esegui_in_ambiente",
   "scrivi_file",
@@ -847,6 +848,7 @@ export function creaStrumentiHome(opzioni: OpzioniStrumentiHome) {
 function definizioniHome(opzioni: OpzioniStrumentiHome) {
   const azioni = azioniDellaHome(opzioni);
   return [
+      strumentoTitolo((evento) => opzioni.home().pubblica(evento)),
       tool(
         "elenca_ambienti",
         "Elenca gli ambienti attivi, con il sistema, ciò che ciascuno offre, la shell dei comandi e la cartella che questo argomento ha lì. Usalo prima di agire in un ambiente e prima di proporre un progetto.",

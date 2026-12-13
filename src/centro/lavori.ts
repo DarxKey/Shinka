@@ -745,8 +745,10 @@ export class LavoriDeiProgetti {
         ...(this.#o.progetti.chatParallele(progetto.id).length === 0
           ? {}
           : {
+              titoloChat: this.#canali.get(progetto.id)?.titoloChat,
               chat: this.#o.progetti.chatParallele(progetto.id).map((numero) => ({
                 numero,
+                titolo: this.#canali.get(conversazioneDellaChat(progetto.id, numero))?.titoloChat,
                 condizione: this.#condizioneDi(progetto, conversazioneDellaChat(progetto.id, numero)),
               })),
             }),
@@ -938,6 +940,7 @@ export class LavoriDeiProgetti {
       if (principale && !this.#riportando) for (const ascoltatore of this.#ascoltatoriDegliEventi) ascoltatore(idProgetto, archiviato);
       if (
         // Un messaggio del proprietario sposta il progetto in cima, se l'elenco è per ultimo messaggio.
+        evento.tipo === "titolo-chat" ||
         evento.tipo === "messaggio-proprietario" ||
         evento.tipo === "turno-iniziato" ||
         evento.tipo === "turno-concluso" ||

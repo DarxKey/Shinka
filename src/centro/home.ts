@@ -196,6 +196,7 @@ export class Home implements PortaConversazione {
   #allaChiusura: (() => void) | undefined;
   readonly #seguaci = new Set<Seguace>();
   #canale: Canale;
+  #titoloRiaperto: string | undefined;
   #porta: PortaConversazione;
   #passaggio: Passaggio | undefined;
   /** Vero mentre un passaggio si sta compiendo. */
@@ -219,6 +220,7 @@ export class Home implements PortaConversazione {
     this.#canale = canale;
     this.#numero = numero;
     this.#comune = comune;
+    this.#titoloRiaperto = this.#aperto().titolo;
     this.#ascoltaIlCanale(canale);
     this.#porta = this.#apriPorta(this.#aperto(), canale);
   }
@@ -247,8 +249,11 @@ export class Home implements PortaConversazione {
   }
 
   /** Le chat parallele aperte, ciascuna con la sua condizione. */
-  condizioniDelleChat(): { numero: number; condizione: CondizioneDellaHome }[] {
-    return [...this.#parallele.values()].sort((a, b) => a.#numero - b.#numero).map((chat) => ({ numero: chat.#numero, condizione: chat.condizione }));
+  condizioniDelleChat(): { numero: number; condizione: CondizioneDellaHome; titolo?: string }[] {
+    return [...this.#parallele.values()].sort((a, b) => a.#numero - b.#numero).map((chat) => ({
+      numero: chat.#numero, condizione: chat.condizione,
+      ...(chat.titoloChat ? { titolo: chat.titoloChat } : {}),
+    }));
   }
 
   /** La condizione della Home con le sue chat parallele: se una aspetta il proprietario, la Home aspetta te. */
@@ -365,6 +370,10 @@ export class Home implements PortaConversazione {
   /** L'archivio dell'argomento aperto. */
   get canale(): Canale {
     return this.#canale;
+  }
+
+  get titoloChat(): string | undefined {
+    return this.#titoloRiaperto ?? this.#canale.titoloChat;
   }
 
   get idArgomentoAperto(): string {
@@ -790,6 +799,7 @@ export class Home implements PortaConversazione {
       // Un ramo comincia con la storia di quello da cui nasce, fino al messaggio che cambia.
       if (ramo && canale !== canaleVecchio) for (const archiviato of passaggio.storia ?? []) canale.riporta(archiviato);
       this.#canale = canale;
+      this.#titoloRiaperto = prossimo.titolo;
       this.#ascoltaIlCanale(canale);
       this.#porta = this.#apriPorta(prossimo, canale);
       // La conversazione dell'altro argomento non ha ancora sentito l'elenco degli archiviati.

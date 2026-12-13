@@ -91,7 +91,7 @@ test("nella Home una chat parallela lavora mentre la principale lavora, e chiusa
   assert.equal(mandato.statusCode, 202, mandato.body);
   assert.deepEqual(conversazione.inviati, ["Che ore sono?"]);
   assert.deepEqual(principale.inviati, ["Un lavoro lungo."]);
-  assert.deepEqual(banco.casa.condizioniDelleChat(), [{ numero: 2, condizione: "al-lavoro" }]);
+  assert.deepEqual(banco.casa.condizioniDelleChat(), [{ numero: 2, condizione: "al-lavoro", titolo: "Che ore sono?" }]);
   conversazione.emetti({ tipo: "testo-concluso", idTesto: "t1", testo: "Le dieci." });
   conversazione.emetti({ tipo: "turno-concluso", riuscito: true, durataMs: 1 });
   // Un permesso in attesa nella chat fa aspettare la Home.
@@ -162,7 +162,7 @@ test("in un progetto una chat parallela lavora nella stessa cartella mentre la p
   assert.equal(principale.inviati.length, 1);
   assert.deepEqual(
     banco.lavori.stato().progetti.find((voce) => voce.id === progetto.id)?.chat,
-    [{ numero: 2, condizione: "al-lavoro" }],
+    [{ numero: 2, condizione: "al-lavoro", titolo: "Leggi il README." }],
   );
   // Un permesso nella chat fa aspettare il progetto.
   chat.emetti({ tipo: "permesso-richiesto", idPermesso: "p1", idAzione: "a1", strumento: "Bash", ingresso: {} });
