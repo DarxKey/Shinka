@@ -8,6 +8,17 @@ import type { Motore } from "../protocollo/impostazioni.ts";
 
 /** Per ogni nome di Claude Code, che cosa usare in quel motore. */
 const NOMI: Partial<Record<Motore, Record<string, string>>> = {
+  codex: {
+    AskUserQuestion: "request_user_input_async (o request_user_input se disponibile). Per le scelte usa la scheda delle domande con opzioni, consigliata per prima. Aspetta la risposta prima di decidere.",
+    Bash: "exec_command",
+    "Read, Glob, Grep": "exec_command con i comandi della shell dell’ambiente",
+    "Write, Edit": "apply_patch",
+    "TodoWrite, TaskCreate, TaskUpdate": "update_plan, se disponibile",
+    "WebSearch, WebFetch": "lo strumento web disponibile nella sessione",
+    ToolSearch: "cerca fra gli strumenti disponibili, anche quelli differiti",
+    "Skill con «shinka:nome»": "leggi il file SKILL.md dal catalogo delle skill, oppure usa leggi_skill con il nome senza shinka:",
+    "mcp__spazio__nome": "usa il nome nello spazio indicato, per esempio ricorda in shinka",
+  },
   gemini: {
     Bash: "run_command",
     Read: "read_file",
@@ -34,3 +45,8 @@ export function istruzioniDeiNomi(motore: Motore): string | undefined {
     ...Object.entries(nomi).map(([diClaude, qui]) => `- ${diClaude} → ${qui}`),
   ].join("\n");
 }
+
+/** In Home e nei progetti la stessa regola, tradotta per il motore della conversazione. */
+export const ISTRUZIONI_DOMANDE = `# Domande al proprietario
+
+Quando ti serve una scelta o un chiarimento, usa AskUserQuestion con opzioni brevi e la scelta consigliata per prima. Raggruppa le domande correlate. Lascia al proprietario anche la possibilità di scrivere una risposta libera. Aspetta la risposta prima di agire sulla scelta. Se la scheda non è disponibile, chiedi in chat. Per i lavori programmati segui le loro istruzioni.`;

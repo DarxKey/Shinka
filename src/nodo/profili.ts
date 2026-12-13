@@ -1,3 +1,4 @@
+import { ISTRUZIONI_DOMANDE } from "./nomi-degli-strumenti.ts";
 /** Come è configurata la conversazione di un progetto, uguale in ogni ambiente. */
 
 import { readFile } from "node:fs/promises";
@@ -253,7 +254,7 @@ export function configurazioneDiProgetto(
       ...(incarico ? [ISTRUZIONI_DI_CHI_IMPLEMENTA] : [istruzioniDelloStato(nomeDelloStato)]),
       ...(diShinka ? [ISTRUZIONI_SVILUPPO_DI_SHINKA] : []),
       // Chi parla con il proprietario può mostrargli un disegno; chi svolge un incarico riporta a chi guida.
-      ...(incarico ? [] : [ISTRUZIONI_DISEGNI]),
+      ...(incarico ? [] : [ISTRUZIONI_DISEGNI, ISTRUZIONI_DOMANDE]),
       ...(servizi.chiama === undefined
         ? []
         : incarico

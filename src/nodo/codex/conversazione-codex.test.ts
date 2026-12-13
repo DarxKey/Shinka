@@ -195,6 +195,21 @@ test("uno strumento libero parte senza chiedere", async (t) => {
   assert.equal(eventi.flatMap((evento) => (evento.tipo === "testo-concluso" ? [evento.testo] : [])).at(-1), "Lo strumento ha detto: GIRASOLE per prova");
 });
 
+test("il sondaggio asincrono di Codex è una sola scheda e la risposta entra nello stesso turno", async (t) => {
+  const { conversazione, eventi } = apri(t);
+  conversazione.invia("Fammi un sondaggio");
+  await finche(() => eventi.some((e) => e.tipo === "domande-poste"), "la scheda");
+  assert.deepEqual(eventi.filter((e) => e.tipo === "domande-poste"), [{
+    tipo: "domande-poste", idDomande: "s2",
+    domande: [{ domanda: "Colore?", intestazione: "", opzioni: [{ etichetta: "Blu" }, { etichetta: "Rosso" }], piuScelte: false }],
+  }]);
+  assert.equal(eventi.some((e) => e.tipo === "testo-iniziato"), false);
+  assert.ok(conversazione.rispondiDomande("s2", { tipo: "risposte", risposte: ["Blu"] }));
+  await finche(() => eventi.some((e) => e.tipo === "turno-concluso"), "il turno finisce");
+  assert.ok(eventi.some((e) => e.tipo === "testo-concluso" && e.testo === "Nel turno è entrato: Colore? Blu"));
+  assert.equal(eventi.filter((e) => e.tipo === "turno-iniziato").length, 1);
+});
+
 test("le domande di Codex compaiono nella scheda di Shinka, e la risposta torna a Codex; anche scritta in chat", async (t) => {
   const { conversazione, eventi } = apri(t);
   conversazione.invia("Fammi una domanda");

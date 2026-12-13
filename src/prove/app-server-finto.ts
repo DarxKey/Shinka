@@ -96,7 +96,12 @@ async function turno(threadId: string, idTurno: string, testo: string): Promise<
   }
   let detto = "Ciao, fatto.";
   if (testo.includes("[skill ")) detto = `Ho ricevuto: ${testo}`;
-  if (testo.includes("lento")) {
+  if (testo.includes("sondaggio")) {
+    const item = { type: "agentMessage", id: "s2", text: "Colore?\n- Blu\n- Rosso", delivery: "async", questions: [{ title: "Colore?", options: ["Blu", "Rosso"] }] };
+    notifica("item/started", { threadId, turnId: idTurno, item });
+    notifica("item/completed", { threadId, turnId: idTurno, item });
+  }
+  if (testo.includes("lento") || testo.includes("sondaggio")) {
     const entrato = await new Promise<string>((arrivato) => {
       alMessaggioNelTurno = arrivato;
       setTimeout(() => arrivato("nulla"), 3000);

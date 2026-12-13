@@ -36,7 +36,8 @@ test("le skill di Shinka e dei plugin finiscono copiate in una cartella .agents/
   assert.equal(await cartellaDelleSkill([join(base, "non-esiste")]), undefined);
 });
 
-test("la tabella dei nomi degli strumenti c'è per Gemini, non per Claude", () => {
+test("la tabella dei nomi degli strumenti c'è per Gemini e Codex, non per Claude", () => {
   assert.match(istruzioniDeiNomi("gemini") ?? "", /- AskUserQuestion → ask_question/);
+  assert.match(istruzioniDeiNomi("codex") ?? "", /- AskUserQuestion → request_user_input_async/);
   assert.equal(istruzioniDeiNomi("claude"), undefined);
 });

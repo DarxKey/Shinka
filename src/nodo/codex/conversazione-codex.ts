@@ -30,6 +30,7 @@ import { IMPEGNI, type ComandoDisponibile, type Impegno, type ImpostazioniConver
 import { istruzioniDelloStile } from "../../protocollo/stili.ts";
 import type { ConfigurazioneConversazione } from "../conversazione.ts";
 import { ClienteAppServer, type RispostaAlServer } from "./cliente.ts";
+import { istruzioniDeiNomi } from "../nomi-degli-strumenti.ts";
 import { DomandeInSospeso } from "../domande.ts";
 import { improntaDegliStrumenti, StrumentiPerCodex, strumentiDelThread, type SpazioDiStrumenti } from "./strumenti.ts";
 import { ultimiScambi } from "../ultimi-scambi.ts";
@@ -647,7 +648,7 @@ export class ConversazioneCodex implements PortaConversazione {
     const politica = politicaDi(this.#impostazioni.permessi);
     const comune = {
       cwd: this.#cfg.cartella,
-      ...(Object.keys(estensioni).length === 0 ? {} : { config: { mcp_servers: estensioni } }),
+      config: { "features.default_mode_request_user_input": true, ...(Object.keys(estensioni).length === 0 ? {} : { mcp_servers: estensioni }) },
       approvalPolicy: politica.approvalPolicy,
       sandbox: politica.sandbox,
       ...(this.#istruzioni() === undefined ? {} : { developerInstructions: this.#istruzioni() }),
@@ -725,7 +726,7 @@ export class ConversazioneCodex implements PortaConversazione {
   #istruzioni(): string | undefined {
     const proprie = this.#cfg.istruzioni === "claude-code" ? this.#cfg.istruzioniAggiunte : typeof this.#cfg.istruzioni === "function" ? this.#cfg.istruzioni() : this.#cfg.istruzioni;
     const stile = this.#impostazioni.stile === undefined ? undefined : istruzioniDelloStile(this.#impostazioni.stile);
-    const tutte = [proprie, ISTRUZIONI_IN_SFONDO, stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
+    const tutte = [proprie, ISTRUZIONI_IN_SFONDO, istruzioniDeiNomi("codex"), stile].filter((parte) => parte !== undefined && parte !== "").join("\n\n");
     return tutte === "" ? undefined : tutte;
   }
 
@@ -814,6 +815,24 @@ export class ConversazioneCodex implements PortaConversazione {
   #notificato(metodo: string, parametri: Record<string, unknown>): void {
     // Ciò che riguarda un altro thread dello stesso app-server, come una copia appena nata, non è di questa conversazione.
     if (typeof parametri.threadId === "string" && this.#idThread !== undefined && parametri.threadId !== this.#idThread) return;
+    // Le domande asincrone arrivano già intere all'avvio, anche come testo di ripiego.
+    // Una sola scheda, alla conclusione del messaggio. Gli avvisi senza domande restano testo.
+    if (metodo === "item/started" || metodo === "item/completed") {
+      const voce = parametri.item as { type?: unknown; id?: unknown; questions?: unknown } | undefined;
+      if (voce?.type === "agentMessage" && typeof voce.id === "string" && Array.isArray(voce.questions) && voce.questions.length > 0) {
+        const domande: Domanda[] = [];
+        for (const voceDomanda of voce.questions) {
+          if (typeof voceDomanda?.title !== "string" || !voceDomanda.title.trim()) break;
+          const opzioni: unknown = voceDomanda.options ?? [];
+          if (!Array.isArray(opzioni) || !opzioni.every((testo) => typeof testo === "string")) break;
+          domande.push({ domanda: voceDomanda.title, intestazione: "", opzioni: opzioni.map((etichetta) => ({ etichetta })), piuScelte: false });
+        }
+        if (domande.length === voce.questions.length) {
+          if (metodo === "item/completed") void this.#domandeAsincrone(voce.id, domande);
+          return;
+        }
+      }
+    }
     if (metodo === "turn/diff/updated") {
       if (typeof parametri.diff === "string") this.#diffDelTurno = parametri.diff;
       return;
@@ -920,6 +939,17 @@ export class ConversazioneCodex implements PortaConversazione {
       if ("risultato" in deciso && deciso.risultato !== "si") return deciso;
     }
     return { risultato: await strumenti.esegui(spazio, nome, argomenti) };
+  }
+
+  /** A differenza della richiesta sincrona, la risposta entra come messaggio nel turno in corso. */
+  async #domandeAsincrone(id: string, domande: Domanda[]): Promise<void> {
+    const segnale = this.#fineDelTurno.signal;
+    const esito = await this.#domande.poni(domande, id, segnale);
+    if (segnale.aborted || esito.esito === "annullate" || !this.#inTurno) return;
+    const testo = esito.esito === "risposte"
+      ? domande.map((voce, i) => voce.domanda + " " + (esito.risposte[i] ?? "")).join("\n")
+      : esito.esito === "in-chat" ? esito.testo : "Ho saltato le domande. Procedi dove puoi senza la mia risposta.";
+    this.#manda([testo], [], undefined);
   }
 
   /** Codex pone domande al proprietario: le mostra la scheda delle domande di Shinka. */
