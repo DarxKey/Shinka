@@ -75,16 +75,28 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
   const quadro = useQuadro();
   const frammento = useFrammento();
   const vista = useMemo(() => vistaDa(frammento), [frammento]);
+  // La chat scelta nella Home e in ciascun progetto, tra la principale e le chat parallele (ADR 0052).
+  const [chatScelte, setChatScelte] = useState<Record<string, number>>({});
+  const chatScelta = useCallback(
+    (idProgetto: string | undefined, aperte: readonly { numero: number }[]): number => {
+      const scelta = chatScelte[idProgetto ?? ""] ?? leggiChatScelta(idProgetto);
+      return scelta === 1 || aperte.some((chat) => chat.numero === scelta) ? scelta : 1;
+    },
+    [chatScelte],
+  );
   // Dove si trova il proprietario, per le estensioni dell'interfaccia: la Home, un progetto, un ambiente.
-  const nomeDelProgetto = vista.tipo === "progetto" ? quadro.progetti?.progetti.find((progetto) => progetto.id === vista.id)?.nome : undefined;
+  const progettoAperto = vista.tipo === "progetto" ? quadro.progetti?.progetti.find((progetto) => progetto.id === vista.id) : undefined;
+  const nomeDelProgetto = progettoAperto?.nome;
+  const numeroChat = vista.tipo === "home" ? chatScelta(undefined, quadro.home?.chat ?? []) : vista.tipo === "progetto" ? chatScelta(vista.id, progettoAperto?.chat ?? []) : 1;
   const nomeDellAmbiente = vista.tipo === "ambiente" ? quadro.ambienti?.ambienti.find((ambiente) => ambiente.id === vista.id)?.nome : undefined;
   const qui = useMemo((): QuiPerLaPagina => {
-    if (vista.tipo === "home") return { tipo: "home" };
-    if (vista.tipo === "progetto") return { tipo: "progetto", id: vista.id, nome: nomeDelProgetto ?? "" };
+    const chat = numeroChat === 1 ? {} : { numeroChat };
+    if (vista.tipo === "home") return { tipo: "home", ...chat };
+    if (vista.tipo === "progetto") return { tipo: "progetto", id: vista.id, nome: nomeDelProgetto ?? "", ...chat };
     if (vista.tipo === "ambiente") return { tipo: "ambiente", id: vista.id, nome: nomeDellAmbiente ?? "" };
     if (vista.tipo === "sicurezza") return { tipo: "sicurezza" };
     return { tipo: "pagina" };
-  }, [vista, nomeDelProgetto, nomeDellAmbiente]);
+  }, [vista, nomeDelProgetto, nomeDellAmbiente, numeroChat]);
   const quiAttuale = useRef(qui);
   quiAttuale.current = qui;
   useScorciatoieEstensioni(quadro, qui);
@@ -104,16 +116,6 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
 
   const apriProgetto = useCallback((id: string) => vaiA({ tipo: "progetto", id }), []);
 
-  // La chat scelta nella Home e in ciascun progetto, tra la principale e le chat parallele (ADR 0052).
-  const [chatScelte, setChatScelte] = useState<Record<string, number>>({});
-  const chatScelta = useCallback(
-    (idProgetto: string | undefined, aperte: readonly { numero: number }[]): number => {
-      const scelta = chatScelte[idProgetto ?? ""] ?? leggiChatScelta(idProgetto);
-      // Una chat che non è (più) aperta lascia il posto alla principale.
-      return scelta === 1 || aperte.some((chat) => chat.numero === scelta) ? scelta : 1;
-    },
-    [chatScelte],
-  );
   const scegliChat = useCallback((idProgetto: string | undefined, numero: number) => {
     setChatScelte((prima) => ({ ...prima, [idProgetto ?? ""]: numero }));
     scriviChatScelta(idProgetto, numero);

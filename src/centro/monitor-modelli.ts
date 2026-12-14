@@ -5,6 +5,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { conversazioneDellaChat, numeroDellaChat } from "../protocollo/chat-parallele.ts";
 import { estensioneDelModello, type Estensione } from "../protocollo/estensioni.ts";
 import type { ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
 import type { ChiImplementa } from "../protocollo/incarichi.ts";
@@ -22,7 +23,7 @@ export interface OpzioniMonitorModelli {
   /** Le estensioni dell'elenco: dicono dove è acceso ogni modello locale. */
   estensioni(): readonly Estensione[];
   /** Le impostazioni della Home, e quelle in uso in un progetto con il suo ambiente e chi implementa; nulla se il progetto non c'è. */
-  home(): ImpostazioniConversazione;
+  home(numero: number): ImpostazioniConversazione | undefined;
   progetto(id: string): { idAmbiente: string; impostazioni: ImpostazioniConversazione; chiImplementa?: ChiImplementa } | undefined;
   attesaMs?: number;
 }
@@ -32,7 +33,7 @@ export type GiaLetto = Record<string, { istanza: string; dopo: number }>;
 
 /** «nome:istanza:n,nome2:istanza:n» com'è scritto nell'indirizzo. */
 export function leggiGiaLetto(testo: string | undefined): GiaLetto {
-  const letto: GiaLetto = {};
+  const letto: GiaLetto = Object.create(null) as GiaLetto;
   for (const voce of (testo ?? "").split(",").slice(0, 8)) {
     const [nome, istanza, n] = voce.split(":");
     const dopo = Number(n);
@@ -73,7 +74,9 @@ export class MonitorDeiModelli {
     const estensione = this.#o.estensioni().find((una) => una.nome === nome && una.definizione.tipo === "modello-locale");
     if (estensione === undefined) return undefined;
     const accesi = estensione.ambienti.filter((dove) => dove.accesa);
-    return (accesi.find((dove) => dove.idAmbiente === idAmbienteDellaConversazione) ?? accesi.find((dove) => dove.inRete !== undefined) ?? accesi[0])?.idAmbiente;
+    const inRete = accesi.filter((dove) => dove.inRete !== undefined);
+    const attivi = new Set(this.#o.ambienti.stato().ambienti.filter((ambiente) => ambiente.attivo).map((ambiente) => ambiente.id));
+    return (accesi.find((dove) => dove.idAmbiente === idAmbienteDellaConversazione) ?? inRete.find((dove) => attivi.has(dove.idAmbiente)) ?? inRete[0])?.idAmbiente;
   }
 
   async #leggi(idAmbiente: string, nome: string, gia: { istanza: string; dopo: number } | undefined): Promise<LetturaDelModello | { motivo: string }> {
@@ -101,8 +104,11 @@ export class MonitorDeiModelli {
   async della(conversazione: string, gia: GiaLetto = {}): Promise<MonitorDellaConversazione | undefined> {
     let idAmbiente = ID_AMBIENTE_DEL_CENTRO;
     const seguiti: { ruolo: VoceDelMonitor["ruolo"]; modello: string | undefined }[] = [];
-    if (conversazione === "home") {
-      seguiti.push({ ruolo: "conversazione", modello: this.#o.home().modello });
+    const numero = numeroDellaChat(conversazione);
+    if (conversazione === conversazioneDellaChat("home", numero)) {
+      const impostazioni = this.#o.home(numero);
+      if (impostazioni === undefined) return undefined;
+      seguiti.push({ ruolo: "conversazione", modello: impostazioni.modello });
     } else {
       const progetto = this.#o.progetto(conversazione);
       if (progetto === undefined) return undefined;
@@ -110,28 +116,26 @@ export class MonitorDeiModelli {
       seguiti.push({ ruolo: "conversazione", modello: progetto.impostazioni.modello }, { ruolo: "chi-implementa", modello: progetto.chiImplementa?.modello });
     }
     const ambienti = this.#o.ambienti.stato().ambienti;
-    const voci: VoceDelMonitor[] = [];
+    const nomi = new Map<string, VoceDelMonitor["ruolo"]>();
     for (const { ruolo, modello } of seguiti) {
       const nome = estensioneDelModello(modello);
-      if (nome === undefined || voci.some((voce) => voce.nome === nome)) continue;
+      if (nome !== undefined) nomi.set(nome, nomi.has(nome) ? "entrambi" : ruolo);
+    }
+    const voci = await Promise.all([...nomi].map(async ([nome, ruolo]): Promise<VoceDelMonitor> => {
       const dove = this.#dove(nome, idAmbiente);
       const ambiente = ambienti.find((uno) => uno.id === dove);
       const nomeAmbiente = ambiente?.nome ?? dove ?? "";
       if (dove === undefined || ambiente === undefined) {
-        voci.push({ ruolo, nome, modello: nome, idAmbiente: dove ?? "", nomeAmbiente, stato: "non-acceso", dettaglio: "Il modello non è acceso in nessun ambiente.", porta: 0, misure: { fonti: [] }, console: { disponibile: false, righe: [], ultima: 0 } });
-        continue;
+        return { ruolo, nome, modello: nome, idAmbiente: dove ?? "", nomeAmbiente, stato: "non-acceso", dettaglio: "Il modello non è disponibile per questa conversazione.", porta: 0, misure: { fonti: [] }, console: { disponibile: false, righe: [], ultima: 0 } };
       }
       if (!ambiente.attivo) {
-        voci.push({ ruolo, nome, modello: nome, idAmbiente: dove, nomeAmbiente, stato: "nodo-spento", dettaglio: `L'ambiente «${nomeAmbiente}» non è collegato.`, porta: 0, misure: { fonti: [] }, console: { disponibile: false, righe: [], ultima: 0 } });
-        continue;
+        return { ruolo, nome, modello: nome, idAmbiente: dove, nomeAmbiente, stato: "nodo-spento", dettaglio: `L'ambiente «${nomeAmbiente}» non è collegato.`, porta: 0, misure: { fonti: [] }, console: { disponibile: false, righe: [], ultima: 0 } };
       }
       const letta = await this.#leggi(dove, nome, gia[nome]);
-      voci.push(
-        "motivo" in letta
+      return "motivo" in letta
           ? { ruolo, nome, modello: nome, idAmbiente: dove, nomeAmbiente, stato: "errore", dettaglio: letta.motivo, porta: 0, misure: { fonti: [] }, console: { disponibile: false, righe: [], ultima: 0 } }
-          : { ...letta, ruolo, idAmbiente: dove, nomeAmbiente },
-      );
-    }
+          : { ...letta, ruolo, idAmbiente: dove, nomeAmbiente };
+    }));
     return voci.length === 0 ? { voci, nota: "Questa conversazione non usa un modello locale: sceglilo nel menu del modello." } : { voci };
   }
 }

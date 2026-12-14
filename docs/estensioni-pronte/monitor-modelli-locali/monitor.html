@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root { --testo: #2b2a28; --tenue: #77736c; --bordo: rgba(127, 127, 127, 0.25); --bene: #2f8a4c; --attesa: #b7791f; --male: #c2413a; --accento: #4f7cff; --console: #1b1b1f; --console-testo: #d7d6d2; }
-  body.scuro { --testo: #e8e7e3; --tenue: #a19d95; --bordo: rgba(200, 200, 200, 0.18); --console: #111114; }
+  :root { --superficie: #fff; --testo: #1c1c1e; --tenue: #6b6a68; --bordo: #e2e1dd; --bene: #1f7a4d; --attesa: #a85f00; --male: #b3261e; --accento: #2f5fd0; --console: #1b1b1f; --console-testo: #d7d6d2; }
+  body.scuro { color-scheme: dark; --superficie: #202023; --testo: #ececea; --tenue: #a3a29e; --bordo: #323236; --bene: #5ecb93; --attesa: #f0b35a; --male: #ff8a80; --accento: #7ea2ff; --console: #111114; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; padding: 8px 10px; font: 13px/1.4 system-ui, sans-serif; color: var(--testo); background: transparent; display: flex; flex-direction: column; gap: 8px; }
+  body { margin: 0; padding: 8px 10px; font: 13px/1.4 system-ui, sans-serif; color: var(--testo); background: var(--superficie); display: flex; flex-direction: column; gap: 8px; }
   .testa { display: grid; gap: 2px; }
   .nome { font-weight: 600; overflow-wrap: anywhere; }
   .dove { color: var(--tenue); font-size: 12px; }
   .stato { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
   .stato::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tenue); }
   .stato.pronto::before { background: var(--bene); }
-  .stato.prompt::before, .stato.generazione::before { background: var(--accento); animation: pulsa 1s infinite alternate; }
+  .stato.prompt::before, .stato.elaborazione::before, .stato.generazione::before { background: var(--accento); animation: pulsa 1s infinite alternate; }
   .stato.avvio::before { background: var(--attesa); animation: pulsa 1s infinite alternate; }
   .stato.errore::before, .stato.nodo-spento::before { background: var(--male); }
   @keyframes pulsa { from { opacity: 1; } to { opacity: 0.3; } }
@@ -31,7 +31,7 @@
   .alto .pieno { background: var(--male); }
   .numeri { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 12px; }
   .numeri b { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .console { flex: 1; min-height: 140px; overflow: auto; margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--console); color: var(--console-testo); font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .console { min-height: 100px; max-height: 35vh; overflow: auto; margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--console); color: var(--console-testo); font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
   .console .err { color: #ff8a80; }
   .console .ok { color: #8bd49c; }
   .separatore { border-top: 1px solid var(--bordo); }
@@ -42,19 +42,19 @@
 <div id="voci"></div>
 <script>
   "use strict";
-  const GiB = 1024 * 1024 * 1024;
-  const PAROLE = { spento: "spento", avvio: "avvio, carica il modello", pronto: "pronto, fermo", prompt: "legge il prompt", generazione: "scrive la risposta", errore: "errore", "nodo-spento": "nodo non collegato", "non-acceso": "non acceso qui" };
+  const GiB = 1024 ** 3;
+  const PAROLE = { spento: "spento", avvio: "avvio, carica il modello", pronto: "pronto, fermo", prompt: "legge il prompt", elaborazione: "richiesta in corso", generazione: "scrive la risposta", errore: "errore", "nodo-spento": "nodo non collegato", "non-acceso": "non acceso qui" };
   const RIGHE_MASSIME = 300;
   let conversazione;
+  let contesto;
   /** Per modello: l'istanza seguita, l'ultima riga letta e le righe già mostrate. */
-  let seguiti = {};
+  let seguiti = Object.create(null);
   let giro = 0;
   let inCorso = false;
-  let risorse = {};
-  let risorseInCorso = false;
+  let risorse = new Map();
 
   function peso(byte) {
-    return byte >= GiB ? (byte / GiB).toFixed(1) + " GB" : Math.round(byte / 1024 / 1024) + " MB";
+    return byte >= GiB ? numero(byte / GiB) + " GiB" : numero(byte / 1024 ** 2, 0) + " MiB";
   }
   function numero(valore, cifre) {
     return valore === undefined || valore === null ? "—" : Number(valore).toLocaleString("it-IT", { maximumFractionDigits: cifre === undefined ? 1 : cifre });
@@ -79,11 +79,12 @@
   }
 
   /** La conversazione cambiata: si ricomincia da capo, senza campioni né righe di prima. */
-  function cambia(nuova) {
-    if (nuova === conversazione) return;
+  function cambia(nuova, contestoNuovo) {
+    if (nuova === conversazione && contestoNuovo === contesto) return;
+    contesto = contestoNuovo;
     conversazione = nuova;
-    seguiti = {};
-    risorse = {};
+    seguiti = Object.create(null);
+    risorse = new Map();
     giro += 1;
     document.getElementById("voci").replaceChildren();
     document.getElementById("vuoto").hidden = conversazione !== undefined;
@@ -100,7 +101,7 @@
     const mio = giro;
     try {
       const monitor = await shinka.get("/api/modelli-locali/monitor?conversazione=" + encodeURIComponent(conversazione) + "&letto=" + encodeURIComponent(letto()));
-      if (mio !== giro) return;
+      if (mio !== giro || document.hidden) return;
       mostra(monitor);
     } catch (errore) {
       if (mio !== giro) return;
@@ -108,32 +109,41 @@
       voci.replaceChildren(el("div", "errore", "Il monitor non risponde: " + (errore && errore.message ? errore.message : errore)));
     } finally {
       inCorso = false;
+      if (mio !== giro) void leggi();
     }
   }
 
   async function leggiRisorse(idAmbiente) {
-    if (risorseInCorso || document.hidden) return;
-    risorseInCorso = true;
-    const mio = giro;
+    if (document.hidden) return;
+    let voce = risorse.get(idAmbiente);
+    if (!voce) {
+      voce = { quando: 0 };
+      risorse.set(idAmbiente, voce);
+    }
+    if (voce.inCorso || Date.now() - voce.quando < 3000) return;
+    voce.inCorso = true;
     try {
-      const lette = await shinka.get("/api/ambienti/" + encodeURIComponent(idAmbiente) + "/risorse");
-      if (mio === giro) risorse[idAmbiente] = lette;
+      voce.letta = await shinka.get("/api/modelli-locali/risorse/" + encodeURIComponent(idAmbiente));
     } catch (errore) {
-      if (mio === giro) risorse[idAmbiente] = { motivo: errore && errore.message ? errore.message : String(errore) };
+      voce.letta = { motivo: errore && errore.message ? errore.message : String(errore) };
     } finally {
-      risorseInCorso = false;
+      voce.quando = Date.now();
+      voce.inCorso = false;
     }
   }
 
   function mostra(monitor) {
     const voci = document.getElementById("voci");
     if (!monitor.voci || monitor.voci.length === 0) {
-      seguiti = {};
+      seguiti = Object.create(null);
+      risorse.clear();
       voci.replaceChildren(el("div", "nota", monitor.nota || "Nessun modello locale da seguire."));
       return;
     }
     const nomi = monitor.voci.map(function (voce) { return voce.nome; });
     for (const nome of Object.keys(seguiti)) if (nomi.indexOf(nome) < 0) delete seguiti[nome];
+    const ambienti = new Set(monitor.voci.filter(voce => voce.stato !== "nodo-spento").map(voce => voce.idAmbiente));
+    for (const id of risorse.keys()) if (!ambienti.has(id)) risorse.delete(id);
     const nuovi = [];
     for (const voce of monitor.voci) {
       let seguito = seguiti[voce.nome];
@@ -154,14 +164,17 @@
     const testa = el("div", "testa");
     const nome = el("div", "nome", voce.modello);
     if (voce.ruolo === "chi-implementa") nome.append(el("span", "ruolo", "chi implementa"));
-    testa.append(nome, el("div", "dove", "su " + voce.nomeAmbiente + (voce.porta ? " · porta " + voce.porta : "") + (voce.esterno ? " · acceso fuori da Shinka" : "")));
+    if (voce.ruolo === "entrambi") nome.append(el("span", "ruolo", "chat e chi implementa"));
+    testa.append(nome);
+    if (voce.nomeAmbiente) testa.append(el("div", "dove", voce.nomeAmbiente + (voce.esterno ? " · server esterno" : "")));
     testa.append(el("div", "stato " + voce.stato, PAROLE[voce.stato] || voce.stato));
     blocco.append(testa);
     if (voce.dettaglio) blocco.append(el("div", voce.stato === "errore" || voce.stato === "nodo-spento" ? "errore" : "nota", voce.dettaglio));
 
     const m = voce.misure || {};
     blocco.append(el("h3", "", "Modello"));
-    if (m.contestoMassimo) blocco.append(barra("Contesto", ((m.contestoUsato || 0) / m.contestoMassimo) * 100, numero(m.contestoUsato, 0) + " / " + numero(m.contestoMassimo, 0)));
+    if (m.contestoMassimo && m.contestoUsato !== undefined) blocco.append(barra("Contesto", (m.contestoUsato / m.contestoMassimo) * 100, numero(m.contestoUsato, 0) + " / " + numero(m.contestoMassimo, 0) + " token"));
+    else if (m.contestoMassimo) blocco.append(el("div", "nota", "Contesto massimo " + numero(m.contestoMassimo, 0) + " token · uso non disponibile"));
     if (m.avanzamento !== undefined) blocco.append(barra("Lettura del prompt", m.avanzamento * 100, Math.round(m.avanzamento * 100) + "%"));
     const numeri = el("div", "numeri");
     const coppia = function (nome, valore) { const riga = el("div"); riga.append(el("span", "nota", nome + " "), el("b", "", valore)); numeri.append(riga); };
@@ -173,9 +186,10 @@
     const fonti = m.fonti && m.fonti.length > 0 ? "misure da: " + m.fonti.join(", ") : "nessuna misura dal server";
     blocco.append(el("div", "nota", fonti + (voce.misureMancanti ? " · " + voce.misureMancanti : "")));
 
-    blocco.append(el("h3", "", "Risorse di " + voce.nomeAmbiente));
-    const r = risorse[voce.idAmbiente];
-    if (!r) blocco.append(el("div", "nota", voce.stato === "nodo-spento" ? "Il nodo non è collegato." : "Leggo…"));
+    if (voce.idAmbiente) blocco.append(el("h3", "", "Risorse di " + voce.nomeAmbiente));
+    const r = risorse.get(voce.idAmbiente)?.letta;
+    if (!voce.idAmbiente) { /* Nessun nodo da misurare. */ }
+    else if (!r) blocco.append(el("div", "nota", voce.stato === "nodo-spento" ? "Il nodo non è collegato." : "Leggo…"));
     else if (r.motivo) blocco.append(el("div", "nota", r.motivo));
     else {
       const c = r.campione;
@@ -206,10 +220,11 @@
         const span = el("span", /\b(error|failed|exception)\b/i.test(testo) ? "err" : /listening|model loaded|all slots are idle/i.test(testo) ? "ok" : "", testo + "\n");
         return span;
       });
-      console.replaceChildren.apply(console, pezzi);
+      if (pezzi.length > 0) console.replaceChildren(...pezzi);
+      else console.replaceChildren(el("span", "", "Nessuna riga diagnostica disponibile."));
     }
     blocco.append(console);
-    if (inFondo || !consolePrima) console.scrollTop = console.scrollHeight;
+    if (inFondo || !consolePrima) requestAnimationFrame(() => { console.scrollTop = console.scrollHeight; });
     blocco.append(el("div", "separatore"));
     return blocco;
   }
@@ -217,7 +232,9 @@
   shinka.alloStato(function (stato) {
     document.body.className = stato.tema === "scuro" ? "scuro" : "";
     const qui = stato.qui;
-    cambia(qui.tipo === "home" ? "home" : qui.tipo === "progetto" ? qui.id : undefined);
+    const base = qui.tipo === "home" ? "home" : qui.tipo === "progetto" ? qui.id : undefined;
+    const id = base && qui.numeroChat > 1 ? base + "~chat-" + qui.numeroChat : base;
+    cambia(id, qui.idArgomento);
   });
   setInterval(leggi, 1500);
   document.addEventListener("visibilitychange", leggi);

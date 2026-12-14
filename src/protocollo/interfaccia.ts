@@ -172,8 +172,8 @@ export const CAMPO_DEL_PONTE = "shinka";
 /** Dove è aperta una pagina, come lo riceve. */
 export type QuiPerLaPagina =
   | { tipo: "pagina" }
-  | { tipo: "home"; idArgomento?: string }
-  | { tipo: "progetto"; id: string; nome: string; idAmbiente?: string; ambiente?: string; cartella?: string; condizione?: string }
+  | { tipo: "home"; idArgomento?: string; numeroChat?: number }
+  | { tipo: "progetto"; id: string; nome: string; idAmbiente?: string; ambiente?: string; cartella?: string; condizione?: string; numeroChat?: number }
   | { tipo: "ambiente"; id: string; nome: string }
   | { tipo: "sicurezza" };
 

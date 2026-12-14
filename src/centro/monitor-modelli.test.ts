@@ -47,7 +47,7 @@ function banco(attivi: Record<string, boolean>) {
       },
     },
     estensioni: () => [estensione("qwen", [{ idAmbiente: "pc", inRete: true }]), estensione("piccolo", [{ idAmbiente: ID_AMBIENTE_DEL_CENTRO }, { idAmbiente: "pc" }])],
-    home: () => home,
+    home: (numero) => numero === 1 ? home : numero === 2 ? { ...home, modello: "locale:piccolo" } : undefined,
     progetto: (id) => (id === "p1" ? { idAmbiente: "pc", impostazioni: { permessi: "chiedi", modello: "locale:piccolo" }, chiImplementa: { modello: "locale:qwen" } } : undefined),
     attesaMs: 500,
   });
@@ -63,6 +63,8 @@ test("il monitor segue il modello della Home sul nodo che ospita il server, e lo
   cambiaHome("claude-opus");
   assert.deepEqual(await monitor.della("home"), { voci: [], nota: "Questa conversazione non usa un modello locale: sceglilo nel menu del modello." });
   assert.equal(await monitor.della("non-c-e"), undefined);
+  assert.partialDeepStrictEqual(await monitor.della("home~chat-2"), { voci: [{ nome: "piccolo", ruolo: "conversazione" }] });
+  assert.equal(await monitor.della("home~chat-3"), undefined);
 
   const scollegato = banco({ [ID_AMBIENTE_DEL_CENTRO]: true, pc: false });
   assert.partialDeepStrictEqual(await scollegato.monitor.della("home"), { voci: [{ nome: "qwen", stato: "nodo-spento", dettaglio: "L'ambiente «Nodo pc» non è collegato." }] });
@@ -79,5 +81,5 @@ test("in un progetto: il suo modello nel suo ambiente, e chi implementa dove è 
     ],
   );
   assert.equal(mandati.length, 2);
-  assert.deepEqual(leggiGiaLetto("a:x:3,rotto,b:y:-1,c:z:0"), { a: { istanza: "x", dopo: 3 }, c: { istanza: "z", dopo: 0 } });
+  assert.deepEqual({ ...leggiGiaLetto("a:x:3,rotto,b:y:-1,c:z:0") }, { a: { istanza: "x", dopo: 3 }, c: { istanza: "z", dopo: 0 } });
 });

@@ -711,11 +711,11 @@ const centro = await creaCentro({
     ambienti,
     locale: estensioniDelCentro.modelliLocali,
     estensioni: () => estensioni?.stato().estensioni ?? [],
-    home: () => statoHome.impostazioni,
+    home: (numero) => laHome().chat(numero) === undefined ? undefined : statoHome.impostazioni,
     progetto: (id) => {
-      const progetto = progetti.trova(id);
-      if (progetto === undefined) return undefined;
-      const chiImplementa = progetti.chiImplementa(id);
+      const progetto = progetti.trova(progettoDellaConversazione(id));
+      if (progetto === undefined || lavori.canale(id) === undefined) return undefined;
+      const chiImplementa = progetti.chiImplementa(progetto.id);
       return { idAmbiente: progetto.idAmbiente, impostazioni: lavori.impostazioniInUso(id), ...(chiImplementa === undefined ? {} : { chiImplementa }) };
     },
   }),

@@ -319,12 +319,13 @@ test("un server che non parte resta come errore, con le sue righe, finché non n
   const porta = await portaLibera();
   const modelli = new ModelliLocali({ passoMs: 50, attesaMs: 5000, vram: async () => undefined });
   t.after(() => modelli.chiudi());
-  modelli.imposta([estensione(definizione(porta, process.execPath, ["-e", "console.error('error: failed to load model'); process.exit(1)"]))]);
+  modelli.imposta([estensione(definizione(porta, process.execPath, ["-e", "console.error('error: failed to load model'); console.error('TESTO PRIVATO SU PIÙ RIGHE'); process.exit(1)"]))]);
   const presa = modelli.prendi("locale:qwen");
   assert.ok(!("motivo" in presa));
   await assert.rejects(presa.pronto);
   const letta = await modelli.lettura("qwen");
   assert.equal(letta?.stato, "errore");
   assert.match(letta?.dettaglio ?? "", /si è fermato/);
+  assert.doesNotMatch(JSON.stringify(letta), /TESTO PRIVATO/);
   assert.deepEqual(letta?.console.righe.map((riga) => riga.testo), ["error: failed to load model"]);
 });

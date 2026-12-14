@@ -245,7 +245,7 @@ export class LavoroDelNodo {
           .then(
             (lettura) =>
               this.#contesto.riferisci({ tipo: "monitor-modello-esito", idRichiesta, ...(lettura === undefined ? { motivo: `Il modello locale "${nome}" non è in questo ambiente.` } : { lettura }) }),
-            (errore: unknown) => this.#contesto.riferisci({ tipo: "monitor-modello-esito", idRichiesta, motivo: errore instanceof Error ? errore.message : String(errore) }),
+            () => this.#contesto.riferisci({ tipo: "monitor-modello-esito", idRichiesta, motivo: "Il nodo non ha potuto leggere lo stato del modello." }),
           );
         return;
       }

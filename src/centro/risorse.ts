@@ -46,10 +46,10 @@ export class RisorseDegliAmbienti {
   }
 
   /** Come sta un ambiente adesso. Non lancia mai: se non si può sapere, dice perché. */
-  async leggi(idAmbiente: string): Promise<DettaglioDellAmbiente> {
+  async leggi(idAmbiente: string, opzioni: { soloNodo?: boolean } = {}): Promise<DettaglioDellAmbiente> {
     if (idAmbiente !== ID_AMBIENTE_DEL_CENTRO) return this.#delNodo(idAmbiente);
     try {
-      const [risorse, contenitori] = await Promise.all([this.#o.locale.leggi(), this.#contenitori()]);
+      const [risorse, contenitori] = await Promise.all([this.#o.locale.leggi(), opzioni.soloNodo === true ? undefined : this.#contenitori()]);
       if (contenitori === undefined) return risorse;
       return "motivo" in contenitori ? { ...risorse, motivoHostDocker: contenitori.motivo } : { ...risorse, hostDocker: contenitori.host };
     } catch (errore) {

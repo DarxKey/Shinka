@@ -102,8 +102,25 @@ let istanze = 0;
 
 const chiediDavvero = async (porta: number, percorso: string, chiave?: string): Promise<{ stato: number; testo: string } | undefined> => {
   try {
-    const risposta = await fetch(`http://127.0.0.1:${porta}${percorso}`, { signal: AbortSignal.timeout(1500), ...(chiave === undefined ? {} : { headers: { Authorization: `Bearer ${chiave}` } }) });
-    return { stato: risposta.status, testo: (await risposta.text()).slice(0, 200_000) };
+    const risposta = await fetch(`http://127.0.0.1:${porta}${percorso}`, { signal: AbortSignal.timeout(1500), redirect: "error", ...(chiave === undefined ? {} : { headers: { Authorization: `Bearer ${chiave}` } }) });
+    if (!risposta.ok || risposta.body === null) {
+      await risposta.body?.cancel();
+      return { stato: risposta.status, testo: "" };
+    }
+    const leggi = risposta.body.getReader();
+    const utf8 = new TextDecoder();
+    let byte = 0;
+    let testo = "";
+    while (true) {
+      const { done, value } = await leggi.read();
+      if (done) return { stato: risposta.status, testo: testo + utf8.decode() };
+      byte += value.byteLength;
+      if (byte > 200_000) {
+        await leggi.cancel();
+        return undefined;
+      }
+      testo += utf8.decode(value, { stream: true });
+    }
   } catch {
     return undefined;
   }
@@ -381,10 +398,11 @@ export class ModelliLocali implements FonteModelliLocali {
       () => {
         server.avvio = "pronto";
       },
-      (errore: unknown) => {
+      () => {
+        if (this.#server.get(nome) !== server) return;
         server.avvio = "errore";
-        this.#fini.set(nome, { istanza: server.istanza, motivo: errore instanceof Error ? errore.message : String(errore), ...(server.righe === undefined ? {} : { righe: server.righe }) });
-        if (this.#server.get(nome) === server) this.#spegni(nome);
+        this.#fini.set(nome, { istanza: server.istanza, motivo: "Il server si è fermato o non è diventato pronto durante l’avvio.", ...(server.righe === undefined ? {} : { righe: server.righe }) });
+        this.#spegni(nome);
       },
     );
     this.#server.set(nome, server);
@@ -412,12 +430,12 @@ export class ModelliLocali implements FonteModelliLocali {
     const righe = new RigheDelServer(server.chiave === undefined ? [] : [server.chiave]);
     server.righe = righe;
     let uscita = "";
-    const tieni = (dati: Buffer | string): void => {
-      uscita = (uscita + dati.toString()).slice(-4000);
-      righe.aggiungi(dati.toString());
+    const tieni = (dati: string, fonte: string): void => {
+      uscita = (uscita + dati).slice(-4000);
+      righe.aggiungi(dati, fonte);
     };
-    processo.stdout?.on("data", tieni);
-    processo.stderr?.on("data", tieni);
+    processo.stdout?.setEncoding("utf8").on("data", (dati: string) => tieni(dati, "stdout"));
+    processo.stderr?.setEncoding("utf8").on("data", (dati: string) => tieni(dati, "stderr"));
     let finito: string | undefined;
     processo.on("error", (errore) => (finito = errore.message));
     processo.on("exit", (codice) => {
@@ -520,7 +538,7 @@ export class ModelliLocali implements FonteModelliLocali {
       // Spento per Shinka: se qualcuno risponde sulla porta, è acceso fuori da Shinka.
       if (await (this.#o.sonda ?? sondaVera)(definizione.porta)) {
         const misure = await this.#misureDalServer(definizione.porta, acceso?.chiave);
-        return { ...base, stato: misure.occupato ? (misure.misure.avanzamento !== undefined ? "prompt" : "generazione") : "pronto", esterno: true, misure: misure.misure, ...(misure.mancanti === undefined ? {} : { misureMancanti: misure.mancanti }), console: dalla(undefined, "") };
+        return { ...base, stato: misure.occupato ? "elaborazione" : "pronto", esterno: true, misure: misure.misure, ...(misure.mancanti === undefined ? {} : { misureMancanti: misure.mancanti }), console: dalla(undefined, "") };
       }
       return { ...base, stato: acceso === undefined ? "non-acceso" : "spento", misure: { fonti: [] }, console: { disponibile: false, motivo: "Il server è spento: le righe arrivano quando parte.", righe: [], ultima: 0 } };
     }
@@ -528,17 +546,18 @@ export class ModelliLocali implements FonteModelliLocali {
     const pid = server.processo?.pid;
     const processo = pid === undefined ? undefined : await this.#o.misuraProcesso?.(pid).catch(() => undefined);
     const conProcesso = pid === undefined ? {} : { processo: { pid, ...(processo === undefined ? {} : processo) } };
-    const console = dalla(server.righe, server.istanza);
+    const console = dalla(server.righe, server.istanza, server.trovato === true ? undefined : "Il processo del server non ha ancora scritto.");
     if (server.avvio === "attesa") {
       return { ...base, stato: "avvio", ...(lettura?.stato === "caricamento" ? { dettaglio: "Carica il modello." } : {}), istanza: server.istanza, misure: { fonti: [] }, ...conProcesso, console };
     }
     const dalServer = await this.#misureDalServer(definizione.porta, server.chiave);
+    if (server.spento || this.#server.get(nome) !== server) return this.lettura(nome, opzioni);
     const dalleRighe = lettura?.misure ?? {};
     const misure: MisureDelModello = { ...dalleRighe, ...dalServer.misure, fonti: [...dalServer.misure.fonti, ...(Object.keys(dalleRighe).length > 0 ? ["righe"] : [])] };
     if (misure.contestoMassimo === undefined) misure.contestoMassimo = definizione.contesto;
     let stato: StatoDelModello = "pronto";
     if (lettura?.stato === "prompt" || lettura?.stato === "generazione") stato = lettura.stato;
-    else if (dalServer.occupato) stato = "generazione";
+    else if (dalServer.occupato) stato = "elaborazione";
     if (lettura?.stato === "pronto" && !dalServer.occupato) stato = "pronto";
     return {
       ...base,
@@ -560,11 +579,14 @@ export class ModelliLocali implements FonteModelliLocali {
     let occupato = false;
     const mancanti: string[] = [];
     if (metriche?.stato === 200) {
-      Object.assign(misure, misureDaMetriche(metriche.testo));
-      misure.fonti.push("metriche");
+      const lette = misureDaMetriche(metriche.testo);
+      if (Object.keys(lette).length > 0) {
+        Object.assign(misure, lette);
+        misure.fonti.push("metriche");
+      } else mancanti.push("il server non espone metriche riconosciute");
       occupato = (misure.richiesteInCorso ?? 0) > 0;
     } else {
-      mancanti.push(metriche === undefined ? "il server non risponde alle metriche" : "metriche spente: llama-server le dà con --metrics");
+      mancanti.push(metriche?.stato === 401 || metriche?.stato === 403 ? "il server richiede l’accesso alle metriche" : metriche?.stato === 501 || metriche?.stato === 404 ? "metriche non esposte (llama-server: --metrics)" : "metriche non disponibili");
     }
     if (slot?.stato === 200) {
       try {

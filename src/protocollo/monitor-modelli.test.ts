@@ -3,12 +3,18 @@ import { test } from "node:test";
 import { LetturaDelleRighe, leggiLetturaDelModello, misureDaMetriche, ripulisciRiga, RigheDelServer } from "./monitor-modelli.ts";
 
 test("le righe si ripuliscono: niente colori, chiavi o testo di prompt e risposte (ADR 0079)", () => {
-  assert.equal(ripulisciRiga("\u001b[32mmain: server is listening\u001b[0m"), "main: server is listening");
-  assert.equal(ripulisciRiga("args: --api-key s3gr3t0-lungo --port 8080", ["s3gr3t0-lungo"]), "args: --api-key ••• --port 8080");
+  const avvio = "main: server is listening on http://127.0.0.1:8080";
+  assert.equal(ripulisciRiga("\u001b[32m" + avvio + "\u001b[0m"), avvio);
   assert.equal(ripulisciRiga('request: {"messages":[{"role":"user","content":"ciao"}]}'), undefined);
-  assert.equal(ripulisciRiga("<|im_start|>user"), undefined);
-  assert.equal(ripulisciRiga("   "), undefined);
-  assert.equal(ripulisciRiga("x".repeat(500))?.length, 300);
+  assert.equal(ripulisciRiga("seconda riga di un prompt"), undefined);
+  assert.equal(ripulisciRiga(avvio + " con un valore riservato"), undefined);
+  assert.equal(ripulisciRiga(avvio, ["8080"]), undefined);
+  assert.equal(ripulisciRiga("0.00.347.885 I srv  server_run_i: model loaded"), "srv  server_run_i: model loaded");
+  const tempi = "slot print_timing: id  0 | task 0 |        eval time =      96.89 ms /   120 tokens (    0.81 ms per token,  1228.25 tokens per second)";
+  const console = new RigheDelServer();
+  console.aggiungi("0.00.598.439 I " + tempi + "\n");
+  assert.deepEqual(console.dopo(0), [{ n: 1, testo: tempi }]);
+  assert.equal(console.lettura.misure.generazioneTokS, 1228.3);
 });
 
 test("dalle righe di llama-server: stato, contesto e token al secondo", () => {
@@ -26,8 +32,6 @@ test("dalle righe di llama-server: stato, contesto e token al secondo", () => {
   assert.deepEqual([lettura.misure.promptTokS, lettura.misure.generazioneTokS], [2521.9, 66.5]);
   lettura.leggi("slot      release: id  0 | task 7 | stop processing: n_tokens = 2348, truncated = 0");
   assert.deepEqual([lettura.stato, lettura.misure.contestoUsato], ["pronto", 2348]);
-  lettura.leggi("srv  load_model: error: failed to open file");
-  assert.match(lettura.ultimoErrore ?? "", /failed to open/);
 });
 
 test("le metriche di llama-server con --metrics, e il buffer delle righe limitato e numerato", () => {
@@ -36,13 +40,17 @@ test("le metriche di llama-server con --metrics, e il buffer delle righe limitat
     { promptTokS: 1234.6, generazioneTokS: 70, richiesteInCorso: 1, richiesteInAttesa: 0 },
   );
   const righe = new RigheDelServer();
-  righe.aggiungi("uno\ndu");
-  righe.aggiungi("e\r\ntre\n");
-  assert.deepEqual(righe.dopo(0), [{ n: 1, testo: "uno" }, { n: 2, testo: "due" }, { n: 3, testo: "tre" }]);
-  for (let i = 0; i < 500; i += 1) righe.aggiungi(`riga ${i}\n`);
-  assert.equal(righe.ultima, 503);
+  righe.aggiungi("main: server is lis", "stdout");
+  righe.aggiungi("all slots are idle\n", "stderr");
+  righe.aggiungi("tening on http://127.0.0.1:8080\r\n", "stdout");
+  assert.deepEqual(righe.dopo(0), [
+    { n: 1, testo: "all slots are idle" },
+    { n: 2, testo: "main: server is listening on http://127.0.0.1:8080" },
+  ]);
+  for (let i = 0; i < 500; i += 1) righe.aggiungi("all slots are idle\n");
+  assert.equal(righe.ultima, 502);
   assert.equal(righe.dopo(0).length, 150);
-  assert.equal(righe.dopo(0).at(-1)?.testo, "riga 499");
+  assert.equal(righe.dopo(0).at(-1)?.n, 502);
 });
 
 test("una lettura arrivata da un nodo si controlla: campi sbagliati fuori", () => {

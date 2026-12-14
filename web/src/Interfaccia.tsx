@@ -102,10 +102,10 @@ export function statoPerLaPagina(quadro: Quadro, qui: QuiPerLaPagina, estensione
   if (qui.tipo === "progetto") {
     const progetto = progetti.find((uno) => uno.id === qui.id);
     if (progetto !== undefined) {
-      arricchito = { tipo: "progetto", id: progetto.id, nome: progetto.nome, idAmbiente: progetto.idAmbiente, ambiente: progetto.nomeAmbiente, cartella: progetto.cartella, condizione: progetto.condizione };
+      arricchito = { ...qui, nome: progetto.nome, idAmbiente: progetto.idAmbiente, ambiente: progetto.nomeAmbiente, cartella: progetto.cartella, condizione: progetto.condizione };
     }
   }
-  if (qui.tipo === "home" && idArgomento !== undefined) arricchito = { tipo: "home", idArgomento };
+  if (qui.tipo === "home" && qui.numeroChat === undefined && idArgomento !== undefined) arricchito = { ...qui, idArgomento };
   return {
     qui: arricchito,
     ...(posto === undefined ? {} : { posto }),

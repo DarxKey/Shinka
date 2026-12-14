@@ -2537,10 +2537,24 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
   app.get<{ Querystring: { conversazione?: string; letto?: string } }>("/api/modelli-locali/monitor", async (richiesta, risposta) => {
     if (opzioni.monitorModelli === undefined) return risposta.code(404).send({ errore: "In questa installazione il monitor dei modelli locali non c'è." });
     const conversazione = richiesta.query.conversazione ?? "home";
-    if (conversazione.length > 200) return risposta.code(400).send({ errore: "Conversazione sconosciuta." });
-    const monitor = await opzioni.monitorModelli.della(conversazione, leggiGiaLetto(richiesta.query.letto));
-    if (monitor === undefined) return risposta.code(404).send({ errore: "Questo progetto non c'è." });
+    const letto = richiesta.query.letto;
+    if (typeof conversazione !== "string" || conversazione.length > 200 || (letto !== undefined && (typeof letto !== "string" || letto.length > 1600))) {
+      return risposta.code(400).send({ errore: "Richiesta del monitor non valida." });
+    }
+    const monitor = await opzioni.monitorModelli.della(conversazione, leggiGiaLetto(letto));
+    if (monitor === undefined) return risposta.code(404).send({ errore: "La conversazione non è aperta." });
     return monitor;
+  });
+
+  // Il ponte del monitor riceve soltanto le risorse che visualizza, senza processi o comandi.
+  app.get<{ Params: { ambiente: string } }>("/api/modelli-locali/risorse/:ambiente", async (richiesta, risposta) => {
+    if (opzioni.risorse === undefined || !ambienti.stato().ambienti.some((ambiente) => ambiente.id === richiesta.params.ambiente)) {
+      return risposta.code(404).send({ errore: "Risorse dell'ambiente non disponibili." });
+    }
+    const risorse = await opzioni.risorse.leggi(richiesta.params.ambiente, { soloNodo: true });
+    if ("motivo" in risorse) return risorse;
+    const { cpu, memoria, gpu } = risorse.campione;
+    return { campione: { cpu, memoria, gpu } };
   });
 
   // Il terminale della Home (ADR 0074): una shell nell'ambiente scelto, dalla cartella dell'utente.

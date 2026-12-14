@@ -353,6 +353,8 @@ export interface Banco {
 
 /** Ciò che un test può chiedere al banco in più del solito. */
 export interface OpzioniBanco {
+  /** Monitor facoltativo sul registro degli ambienti del banco. */
+  monitorModelli?: (ambienti: RegistroAmbienti) => NonNullable<OpzioniCentro["monitorModelli"]>;
   /** La porta solo per i nodi (ADR 0065), come il centro la vede. */
   nodiDaFuori?: NodiDaFuori;
   /** Gli inviti per gli ambienti nuovi, per le prove che ne aprono uno. */
@@ -806,6 +808,7 @@ export async function allestisci(t: TestContext, opzioni: OpzioniBanco = {}): Pr
   await interfaccia.ripristina();
   const catalogoModelli = new CatalogoDeiModelli({ ambienti, delCentro: async () => opzioni.modelliDelCentro ?? [], attesaMs: 2_000 });
   const centro = await creaCentro({
+    ...(opzioni.monitorModelli === undefined ? {} : { monitorModelli: opzioni.monitorModelli(ambienti) }),
     ...(opzioni.nodiDaFuori === undefined ? {} : { nodiDaFuori: opzioni.nodiDaFuori }),
     ...(opzioni.inviti === undefined ? {} : { inviti: opzioni.inviti }),
     interfaccia,

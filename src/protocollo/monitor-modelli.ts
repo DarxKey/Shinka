@@ -18,6 +18,8 @@ export type StatoDelModello =
   | "pronto"
   /** Sta leggendo un prompt. */
   | "prompt"
+  /** Una richiesta è in corso e la fase non è nota. */
+  | "elaborazione"
   /** Sta scrivendo la risposta. */
   | "generazione"
   /** Non è partito, o si è fermato da solo. */
@@ -27,7 +29,7 @@ export type StatoDelModello =
   /** Il modello non è acceso in quell'ambiente. */
   | "non-acceso";
 
-export const STATI_DEL_MODELLO: readonly StatoDelModello[] = ["spento", "avvio", "pronto", "prompt", "generazione", "errore", "nodo-spento", "non-acceso"];
+export const STATI_DEL_MODELLO: readonly StatoDelModello[] = ["spento", "avvio", "pronto", "prompt", "elaborazione", "generazione", "errore", "nodo-spento", "non-acceso"];
 
 /** Una riga della console del server, con il suo numero dentro l'istanza. */
 export interface RigaDelServer {
@@ -72,7 +74,7 @@ export interface LetturaDelModello {
 
 /** Una voce del monitor di una conversazione: il modello che segue, con il suo ruolo e dove gira. */
 export interface VoceDelMonitor extends LetturaDelModello {
-  ruolo: "conversazione" | "chi-implementa";
+  ruolo: "conversazione" | "chi-implementa" | "entrambi";
   idAmbiente: string;
   nomeAmbiente: string;
 }
@@ -88,21 +90,23 @@ export const RIGHE_TENUTE = 400;
 export const RIGHE_PER_VOLTA = 150;
 const RIGA_MASSIMA = 300;
 
-/** Le righe dei log prolissi che possono contenere il testo di prompt e risposte: non si mostrano. */
-const RIGA_CON_CONTENUTO = /("content"\s*:|"messages"\s*:|"prompt"\s*:|\brequest:\s*[{[]|\bresponse:\s*[{[]|\bformatted[_ ]prompt|\bchat template.*:\s*\S|<\|im_start\|>|<\|start_header_id\|>|^\s*(user|assistant|system)\s*:)/i;
+/** Le sole righe pubblicabili contengono stati noti e numeri, senza valori testuali arbitrari. */
+const DIAGNOSTICA_LLAMA = [
+  /^load_tensors:\s+loading model tensors(?:, this can take a while\.\.\.)?$/,
+  /^main:\s+server is listening on http:\/\/(?:127\.0\.0\.1|0\.0\.0\.0|\[::\]):\d+(?: - starting the main loop)?$/,
+  /^(?:main:|srv\s+server_run_i:)\s+model loaded$/,
+  /^srv\s+load_model:\s+initializing, n_slots = \d+, n_ctx_slot = \d+, kv_unified = '(?:true|false)'$/,
+  /^(?:srv\s+update_slots:\s+)?all slots are idle$/,
+  /^slot\s+\w+:\s+id\s+\d+\s+\|\s+task\s+-?\d+\s+\|\s+(?:new prompt, n_ctx_slot = \d+, n_keep = \d+, task\.n_tokens = \d+|prompt processing progress, n_tokens = \d+, batch\.n_tokens = \d+, progress = [\d.]+|prompt done, n_tokens = \d+, batch\.n_tokens = \d+|stop processing: n_tokens = \d+, truncated = [01])$/,
+  /^(?:slot\s+print_timing:\s+id\s+\d+\s+\|\s+task\s+-?\d+\s+\|\s+)?(?:prompt )?eval time\s*=\s*[\d.]+\s*ms\s*\/\s*\d+\s*(?:tokens|runs)\s*\(\s*[\d.]+\s*ms per token,\s*[\d.]+\s*tokens per second\)$/,
+  /^(?:srv\s+load_model:\s+)?error: failed to (?:load model|open file)$/,
+];
 
-/**
- * Una riga del server com'è da mostrare: senza colori né caratteri di controllo, senza la chiave
- * del server in rete, accorciata. Nulla se non va mostrata.
- */
+/** Lascia passare solo diagnostica di formato noto, anche se il server scrive in modo prolisso. */
 export function ripulisciRiga(riga: string, segreti: readonly string[] = []): string | undefined {
-  let pulita = riga.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trimEnd();
-  if (pulita.trim() === "") return undefined;
-  // Una riga lunghissima è quasi sempre un pezzo di richiesta o di risposta.
-  if (pulita.length > 4000 || RIGA_CON_CONTENUTO.test(pulita)) return undefined;
-  for (const segreto of segreti) if (segreto.length >= 8) pulita = pulita.split(segreto).join("•••");
-  pulita = pulita.replace(/(--api-key[ =])\S+/g, "$1•••").replace(/(Bearer\s+)\S+/gi, "$1•••");
-  return pulita.length > RIGA_MASSIMA ? `${pulita.slice(0, RIGA_MASSIMA - 1)}…` : pulita;
+  const pulita = riga.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/^\d+(?:\.\d+){3}\s+[DIWE]\s+/, "").trim();
+  if (pulita.length > RIGA_MASSIMA || segreti.some((segreto) => segreto !== "" && pulita.includes(segreto))) return undefined;
+  return DIAGNOSTICA_LLAMA.some((formato) => formato.test(pulita)) ? pulita : undefined;
 }
 
 /** Le misure che si leggono dalle metriche Prometheus di llama-server (con --metrics). */
@@ -136,11 +140,10 @@ export function misureDaMetriche(testo: string): Partial<MisureDelModello> {
 export class LetturaDelleRighe {
   stato: "caricamento" | "pronto" | "prompt" | "generazione" | undefined;
   misure: Partial<MisureDelModello> = {};
-  ultimoErrore: string | undefined;
 
   leggi(riga: string): void {
     let trovato: RegExpExecArray | null;
-    if (/llama_model_load|load_tensors:|loading model|llama_context:|common_init_from_params/.test(riga)) this.stato ??= "caricamento";
+    if (/^load_tensors:|^srv\s+load_model:/.test(riga)) this.stato ??= "caricamento";
     if (/server is listening|model loaded|all slots are idle/i.test(riga)) {
       this.stato = "pronto";
       delete this.misure.avanzamento;
@@ -170,7 +173,6 @@ export class LetturaDelleRighe {
       this.misure.contestoUsato = Number(trovato[1]);
       delete this.misure.avanzamento;
     }
-    if (/\b(error|failed|exception|out of memory)\b/i.test(riga) && !/\b0 errors?\b/i.test(riga)) this.ultimoErrore = riga.slice(0, RIGA_MASSIMA);
   }
 }
 
@@ -179,7 +181,7 @@ export class RigheDelServer {
   readonly #righe: RigaDelServer[] = [];
   readonly #segreti: string[];
   readonly lettura = new LetturaDelleRighe();
-  #resto = "";
+  readonly #resti = new Map<string, string>();
   #ultima = 0;
 
   constructor(segreti: readonly string[] = []) {
@@ -191,14 +193,15 @@ export class RigheDelServer {
   }
 
   /** Un pezzo di ciò che il server ha scritto, su stdout o stderr. */
-  aggiungi(pezzo: string): void {
-    const tutto = this.#resto + pezzo;
+  aggiungi(pezzo: string, fonte = "stderr"): void {
+    const tutto = (this.#resti.get(fonte) ?? "") + pezzo;
     const righe = tutto.split(/\r?\n|\r/);
-    this.#resto = (righe.pop() ?? "").slice(-8000);
+    const resto = righe.pop() ?? "";
+    this.#resti.set(fonte, resto.length > 4000 ? "\x00" : resto);
     for (const riga of righe) {
-      this.lettura.leggi(riga);
       const pulita = ripulisciRiga(riga, this.#segreti);
       if (pulita === undefined) continue;
+      this.lettura.leggi(pulita);
       this.#ultima += 1;
       this.#righe.push({ n: this.#ultima, testo: pulita });
       if (this.#righe.length > RIGHE_TENUTE) this.#righe.shift();
