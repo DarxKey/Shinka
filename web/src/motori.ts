@@ -3,6 +3,7 @@
  * gruppi, e ogni voce dice motore e modello insieme. Con un motore solo il menu resta com'era.
  */
 
+import type { ChiImplementa, EsecutoreIncarico } from "../../src/protocollo/incarichi.ts";
 import { MOTORI, NOMI_MOTORI, type ModelloDisponibile, type Motore } from "../../src/protocollo/impostazioni.ts";
 
 /** Un gruppo del menu: i modelli di un motore, o tutti se il motore non si distingue. */
@@ -64,4 +65,20 @@ export function sceltaRiallineata(
   if (modello === "") return { motore: nuovoMotore, modello };
   const trovato = utili.some((voce) => voce.valore === modello && (nuovoMotore === undefined || voce.motore === undefined || voce.motore === nuovoMotore));
   return { motore: nuovoMotore, modello: trovato ? modello : "" };
+}
+
+/** A un cambio di ambiente ciascun profilo si riallinea allo stesso catalogo della guida. */
+export function profiliRiallineati(modelli: readonly ModelloDisponibile[], scelta: ChiImplementa): ChiImplementa {
+  function riallinea(profilo: EsecutoreIncarico): EsecutoreIncarico {
+    const { motore, modello } = sceltaRiallineata(modelli, profilo.motore, profilo.modello ?? "");
+    return {
+      ...(motore && { motore }), ...(modello && { modello }),
+      ...(profilo.impegno && { impegno: profilo.impegno }),
+    };
+  }
+  const { routing } = scelta;
+  return {
+    ...riallinea(scelta),
+    ...(routing && { routing: { semplice: riallinea(routing.semplice), complesso: riallinea(routing.complesso) } }),
+  };
 }

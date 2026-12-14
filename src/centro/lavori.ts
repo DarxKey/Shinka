@@ -176,12 +176,13 @@ export class LavoriDeiProgetti {
     /** Estensioni, skill di partenza e preparazioni scelte nella scheda. */
     avvio: AvvioDelProgetto = {},
   ): Promise<ProgettoNato> {
-    const estensioni = avvio.estensioni === undefined ? {} : { estensioni: avvio.estensioni };
-    // Le scelte valgono dal primo messaggio: si salvano prima che la conversazione parta.
-    const ricordaLeScelte = async (idProgetto: string): Promise<void> => {
-      if (avvio.chiImplementa !== undefined) await this.#o.progetti.ricordaChiImplementa(idProgetto, avvio.chiImplementa);
-      if (impostazioni === undefined || Object.keys(impostazioni).length === 0) return;
-      await this.#o.progetti.ricordaImpostazioni(idProgetto, applicaModifica(IMPOSTAZIONI_DI_PROGETTO, impostazioni));
+    // Chi vede il progetto, anche prima del primo messaggio, ne trova già tutte le scelte.
+    const scelte = {
+      ...(avvio.estensioni && { estensioni: avvio.estensioni }),
+      ...(avvio.chiImplementa && { chiImplementa: avvio.chiImplementa }),
+      ...(impostazioni && Object.keys(impostazioni).length > 0 && {
+        impostazioni: applicaModifica(IMPOSTAZIONI_DI_PROGETTO, impostazioni),
+      }),
     };
     // Chi comincia il lavoro sa dal primo messaggio a chi affidare l'implementazione.
     const conChiImplementa =
@@ -200,8 +201,7 @@ export class LavoriDeiProgetti {
 
     if (cartellaEsistente !== undefined) {
       const adottata = await this.controllaCartella(idAmbiente, cartellaEsistente);
-      const progetto = await this.#o.progetti.crea({ nome: nomePulito, cartella: adottata.percorso, idAmbiente, brief, ...estensioni });
-      await ricordaLeScelte(progetto.id);
+      const progetto = await this.#o.progetti.crea({ nome: nomePulito, cartella: adottata.percorso, idAmbiente, brief, ...scelte });
       await this.#apriCanale(progetto.id);
       // Chi comincia il lavoro deve sapere che la cartella è del proprietario, con quello che contiene.
       const avviso =
@@ -223,8 +223,7 @@ export class LavoriDeiProgetti {
     } catch (errore) {
       throw new ProgettoNonCreato(errore instanceof Error ? errore.message : String(errore));
     }
-    const progetto = await this.#o.progetti.crea({ nome: nomePulito, cartella, idAmbiente, brief, ...estensioni });
-    await ricordaLeScelte(progetto.id);
+    const progetto = await this.#o.progetti.crea({ nome: nomePulito, cartella, idAmbiente, brief, ...scelte });
     await this.#apriCanale(progetto.id);
     // Chi comincia il lavoro deve sapere che nella cartella c'è già qualcosa, e da dove viene.
     const giaPresenti =

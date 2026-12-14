@@ -46,6 +46,8 @@ export interface ApplicazioneRicordata {
 }
 
 export interface NuovoProgetto {
+  impostazioni?: ImpostazioniConversazione;
+  chiImplementa?: ChiImplementa;
   nome: string;
   cartella: string;
   idAmbiente: string;
@@ -98,6 +100,8 @@ export class RegistroProgetti {
       cartella: nuovo.cartella,
       idAmbiente: nuovo.idAmbiente,
       brief: nuovo.brief,
+      ...(nuovo.impostazioni && { impostazioni: nuovo.impostazioni }),
+      ...(nuovo.chiImplementa && { chiImplementa: nuovo.chiImplementa }),
       creatoIl: new Date(ora).toISOString(),
       ...(nuovo.diShinka === true ? { diShinka: true as const } : {}),
       ...(nuovo.estensioni === undefined ? {} : { estensioni: [...nuovo.estensioni] }),

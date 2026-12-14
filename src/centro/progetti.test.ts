@@ -61,3 +61,18 @@ test("chi ascolta viene avvisato quando nasce un progetto", async (t) => {
   await registro.crea({ ...NUOVO, nome: "Altro" });
   assert.equal(avvisi, 1);
 });
+
+test("chi vede il progetto appena creato ne trova già modello e profili salvati", async (t) => {
+  const file = await fileProvvisorio(t);
+  const registro = await RegistroProgetti.apri(file);
+  const chiImplementa = { modello: "sonnet", routing: { semplice: { modello: "haiku" }, complesso: { modello: "opus" } } };
+  const impostazioni = { permessi: "chiedi" as const, modello: "sonnet" };
+  const progetto = registro.crea({ ...NUOVO, impostazioni, chiImplementa });
+  const id = registro.elenco()[0]!.id;
+  assert.deepEqual(registro.impostazioni(id), impostazioni);
+  assert.deepEqual(registro.chiImplementa(id), chiImplementa);
+  await progetto;
+  const riaperto = await RegistroProgetti.apri(file);
+  assert.deepEqual(riaperto.impostazioni(id), impostazioni);
+  assert.deepEqual(riaperto.chiImplementa(id), chiImplementa);
+});

@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { BRIEF_MASSIMO, nomeCartellaDa, type NuovoProgettoAMano } from "../../src/protocollo/progetti.ts";
 import { annullaProposta, confermaProposta, leggiModelliDellAmbiente } from "./api.ts";
 import type { Impegno, ImpostazioniConversazione, ModelloDisponibile, ModoPermessi, Motore } from "../../src/protocollo/impostazioni.ts";
-import { sceltaRiallineata } from "./motori.ts";
+import { sceltaRiallineata, profiliRiallineati } from "./motori.ts";
 import { SceltaImpostazioni } from "./SceltaImpostazioni.tsx";
 import { SceltaChiImplementa } from "./ChiImplementa.tsx";
 import type { ChiImplementa } from "../../src/protocollo/incarichi.ts";
@@ -132,16 +132,7 @@ export function PropostaInAttesa({ proposta, aMano }: { proposta: Omit<Proposta,
     const riallineata = sceltaRiallineata(modelliQui, motore, modello);
     if (riallineata.motore !== motore) setMotore(riallineata.motore);
     if (riallineata.modello !== modello) setModello(riallineata.modello);
-    if (chiImplementa !== undefined) {
-      const sua = sceltaRiallineata(modelliQui, chiImplementa.motore, chiImplementa.modello ?? "");
-      if (sua.motore !== chiImplementa.motore || sua.modello !== (chiImplementa.modello ?? "")) {
-        setChiImplementa({
-          ...(sua.motore === undefined ? {} : { motore: sua.motore }),
-          ...(sua.modello === "" ? {} : { modello: sua.modello }),
-          ...(chiImplementa.impegno === undefined ? {} : { impegno: chiImplementa.impegno }),
-        });
-      }
-    }
+    setChiImplementa((scelta) => scelta && profiliRiallineati(modelliQui, scelta));
     // Solo quando cambiano i modelli: le scelte fatte nel menu sono già tra quelli.
   }, [modelliQui]);
   const nomePulito = nome.trim();

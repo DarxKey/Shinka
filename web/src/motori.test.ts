@@ -1,3 +1,4 @@
+import { profiliRiallineati } from "./motori.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chiaveDelModello, gruppiDiModelli, nomeDelModello, sceltaDaChiave, sceltaRiallineata } from "./motori.ts";
@@ -46,4 +47,12 @@ test("cambiando ambiente la scelta resta se lì c'è, altrimenti torna al predef
   assert.deepEqual(sceltaRiallineata(delPc, undefined, ""), { motore: undefined, modello: "" });
   // Un modello che c'è ma è dell'altro motore non vale per questo.
   assert.deepEqual(sceltaRiallineata(delCentro, "codex", "opus"), { motore: "codex", modello: "" });
+});
+
+test("il cambio di ambiente mantiene il routing e riallinea anche i profili non ordinari", () => {
+  const gruppo = [{ motore: "claude" as const, nome: "Sonnet", valore: "sonnet", descrizione: "" }];
+  const sonnet = { motore: "claude" as const, modello: "sonnet" };
+  const altro = { motore: "codex" as const, modello: "altro" };
+  assert.deepEqual(profiliRiallineati(gruppo, { ...altro, routing: { semplice: sonnet, complesso: altro } }),
+    { routing: { semplice: sonnet, complesso: {} } });
 });
