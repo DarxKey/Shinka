@@ -26,7 +26,7 @@ import type {
   PortaConversazione,
   UscitaAttivita,
 } from "../protocollo/eventi.ts";
-import type { ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
+import { comuni, applicaModifica, type ModificaImpostazioni, type ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
 import { CHAT_PRINCIPALE } from "../protocollo/chat-parallele.ts";
 import type { Argomento, Ramo, RegistroArgomenti } from "./argomenti.ts";
 import { Canale } from "./canale.ts";
@@ -39,6 +39,7 @@ export const CUSTODIA_HOME = "home";
 
 /** Ciò che serve per aprire la conversazione di un argomento. */
 export interface AperturaArgomento {
+  impostazioni: ImpostazioniConversazione;
   /** La chat in cui l'argomento è aperto: 1 è la principale. */
   numero: number;
   cartella: string;
@@ -274,7 +275,7 @@ export class Home implements PortaConversazione {
    */
   async apriChat(): Promise<number | undefined> {
     if (this.#numero !== CHAT_PRINCIPALE) return undefined;
-    const aperta = await this.#o.argomenti.apriChat();
+    const aperta = await this.#o.argomenti.apriChat(Date.now(), this.impostazioni);
     if (aperta === undefined) return undefined;
     const chat = await this.#apriParallela(aperta.numero);
     chat.annota(NOTA_CHAT_PARALLELA);
@@ -296,13 +297,15 @@ export class Home implements PortaConversazione {
     const argomento = this.#o.argomenti.apertoIn(numero);
     const canale = await this.canaleDi(argomento.id);
     if (canale === undefined) throw new Error("L'argomento della chat parallela non c'è.");
+    // Alla prima riapertura di una vecchia chat fissiamo il modello che usava allora.
+    if (!this.#o.argomenti.scelta(numero)) await this.#o.argomenti.ricordaScelta(numero, this.impostazioni);
     const chat = new Home(this.#o, canale, numero, this.#comune);
     chat.#allaChiusura = () => {
       this.#parallele.delete(numero);
       segnala(this.#comune);
     };
     this.#parallele.set(numero, chat);
-    canale.pubblica({ tipo: "impostazioni", impostazioni: this.#o.impostazioni() });
+    canale.pubblica({ tipo: "impostazioni", impostazioni: chat.impostazioni });
     return chat;
   }
 
@@ -616,11 +619,19 @@ export class Home implements PortaConversazione {
     return this.#porta.uscitaAttivita?.(idAttivita) ?? { motivo: "Questa conversazione non tiene le attività." };
   }
 
-  /** Le impostazioni della Home sono cambiate: valgono per la principale e per le chat parallele. */
+  get impostazioni(): ImpostazioniConversazione {
+    const base = this.#o.impostazioni();
+    const scelta = this.#o.argomenti.scelta(this.numero);
+    return scelta ? { ...comuni(base), ...scelta } : base;
+  }
+
+  async cambiaScelta(modifica: ModificaImpostazioni): Promise<void> {
+    await this.#o.argomenti.ricordaScelta(this.numero, applicaModifica(this.impostazioni, modifica));
+  }
+
   imposta(impostazioni: ImpostazioniConversazione): void {
     this.#porta.imposta(impostazioni);
     this.#canale.pubblica({ tipo: "impostazioni", impostazioni });
-    for (const chat of this.#parallele.values()) chat.imposta(impostazioni);
   }
 
   interrompi(): Promise<void> {
@@ -810,7 +821,7 @@ export class Home implements PortaConversazione {
         ...(chiuso === "da-dimenticare" ? {} : { archiviato: { id: vecchio.id, titolo: chiuso.titolo } }),
         ...(ramo ? { ramo: true as const } : {}),
       });
-      canale.pubblica({ tipo: "impostazioni", impostazioni: this.#o.impostazioni() });
+      canale.pubblica({ tipo: "impostazioni", impostazioni: this.impostazioni });
       // Limiti del piano e modelli disponibili non dipendono dall'argomento: valgono da subito.
       const noto = canaleVecchio.ricordato("stato");
       if (noto?.tipo === "stato") {
@@ -890,6 +901,7 @@ export class Home implements PortaConversazione {
     const cartella = cartellaDi(this.#o, argomento);
     mkdirSync(cartella, { recursive: true });
     const porta: PortaConversazione = this.#o.apri({
+      impostazioni: this.impostazioni,
       numero: this.#numero,
       cartella,
       idSessione: argomento.idSessione,

@@ -562,7 +562,7 @@ home = await Home.apri({
   apri: (apertura) =>
     apriConversazione({
       cartella: apertura.cartella,
-      impostazioni: statoHome.impostazioni,
+      impostazioni: apertura.impostazioni,
       istruzioni: () => istruzioniHome(new Date(), { sviluppo: conSviluppo }),
       strumenti: STRUMENTI_HOME,
       strumentiSenzaRichiesta: STRUMENTI_HOME_SENZA_RICHIESTA,
@@ -711,7 +711,7 @@ const centro = await creaCentro({
     ambienti,
     locale: estensioniDelCentro.modelliLocali,
     estensioni: () => estensioni?.stato().estensioni ?? [],
-    home: (numero) => laHome().chat(numero) === undefined ? undefined : statoHome.impostazioni,
+    home: (numero) => laHome().chat(numero)?.impostazioni,
     progetto: (id) => {
       const progetto = progetti.trova(progettoDellaConversazione(id));
       if (progetto === undefined || lavori.canale(id) === undefined) return undefined;

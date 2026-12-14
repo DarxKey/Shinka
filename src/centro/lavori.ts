@@ -21,7 +21,7 @@ import { nomeDiCartella, type EsitoAnnullamento, type VersioniDiUnFile } from ".
 import {
   applicaModifica,
   type ImpostazioniConversazione,
-  type ModificaImpostazioni,
+  comuni, type ModificaImpostazioni,
 } from "../protocollo/impostazioni.ts";
 import {
   nomeCartellaDa,
@@ -370,7 +370,7 @@ export class LavoriDeiProgetti {
 
   /**
    * Il proprietario apre una chat parallela nel progetto (ADR 0052): un'altra conversazione nella
-   * stessa cartella, con le stesse impostazioni. Il suo identificativo, o il motivo se non si può.
+   * stessa cartella, con la sua scelta del modello. Il suo identificativo, o il motivo se non si può.
    */
   async apriChat(idProgetto: string): Promise<{ idConversazione: string; numero: number } | { motivo: string }> {
     if (this.#o.progetti.trova(idProgetto) === undefined) return { motivo: "Progetto non trovato." };
@@ -470,7 +470,7 @@ export class LavoriDeiProgetti {
 
   /** Le impostazioni salvate di un progetto: quelle con cui lavora quando non c'è una scelta per un lavoro solo. */
   impostazioni(idProgetto: string): ImpostazioniConversazione {
-    return this.#o.progetti.impostazioni(progettoDellaConversazione(idProgetto)) ?? IMPOSTAZIONI_DI_PROGETTO;
+    return this.#o.progetti.impostazioni(idProgetto) ?? IMPOSTAZIONI_DI_PROGETTO;
   }
 
   /** Le impostazioni con cui una conversazione del progetto lavora adesso: nella principale, quelle di un lavoro solo, se ce ne sono. */
@@ -494,17 +494,21 @@ export class LavoriDeiProgetti {
     idConversazione: string,
     modifica: ModificaImpostazioni,
   ): Promise<ImpostazioniConversazione | undefined> {
-    // Le impostazioni sono del progetto: valgono per la principale e per le chat parallele.
     const progetto = this.#progettoDi(idConversazione);
     if (progetto === undefined) return undefined;
     const idProgetto = progetto.id;
     // Una scelta fatta a mano vale come scelta di sempre, anche durante un lavoro con impostazioni sue.
-    this.#perQuestoLavoro.delete(idProgetto);
-    const nuove = applicaModifica(this.impostazioni(idProgetto), modifica);
-    await this.#o.progetti.ricordaImpostazioni(idProgetto, nuove);
+    this.#perQuestoLavoro.delete(idConversazione);
+    const nuove = applicaModifica(this.impostazioni(idConversazione), modifica);
+    await this.#o.progetti.ricordaImpostazioni(idConversazione, nuove);
+    const condivise = comuni(modifica);
     for (const id of this.#conversazioniDi(idProgetto)) {
-      this.#porte.get(id)?.imposta(nuove);
-      this.#canali.get(id)?.pubblica({ tipo: "impostazioni", impostazioni: nuove });
+      if (id !== idConversazione && Object.keys(condivise).length === 0) continue;
+      const temporanee = this.#perQuestoLavoro.get(id);
+      if (temporanee) this.#perQuestoLavoro.set(id, applicaModifica(temporanee, condivise));
+      const impostazioni = this.impostazioniInUso(id);
+      this.#porte.get(id)?.imposta(impostazioni);
+      this.#canali.get(id)?.pubblica({ tipo: "impostazioni", impostazioni });
     }
     return nuove;
   }
@@ -927,7 +931,7 @@ export class LavoriDeiProgetti {
     const canale = await Canale.apri(join(this.#o.cartellaConversazioni, `${idConversazione}.jsonl`));
     this.#canali.set(idConversazione, canale);
     // Chi apre il progetto deve sapere subito come è impostato.
-    canale.pubblica({ tipo: "impostazioni", impostazioni: this.impostazioni(idProgetto) });
+    canale.pubblica({ tipo: "impostazioni", impostazioni: this.impostazioni(idConversazione) });
     // La condizione di un progetto cambia quando un turno o un permesso si apre o si chiude.
     canale.ascolta((archiviato) => {
       const { evento } = archiviato;

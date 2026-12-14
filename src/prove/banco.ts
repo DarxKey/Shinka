@@ -736,7 +736,7 @@ export async function allestisci(t: TestContext, opzioni: OpzioniBanco = {}): Pr
         istruzioni: "istruzioni di prova",
         strumenti: [],
         strumentiSenzaRichiesta: [],
-        impostazioni: statoHome.impostazioni,
+        impostazioni: apertura.impostazioni,
         ...(apertura.idSessione === undefined ? {} : { idSessione: apertura.idSessione }),
         alEvento: apertura.alEvento,
         alIdSessione: apertura.alIdSessione,

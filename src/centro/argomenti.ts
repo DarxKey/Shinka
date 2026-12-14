@@ -10,6 +10,10 @@ import { dirname } from "node:path";
 import type { ChatDellaHome, StatoArgomenti, VoceArgomento } from "../protocollo/argomenti.ts";
 import { CHAT_PRINCIPALE, eNumeroDiChatParallela, primoNumeroLibero } from "../protocollo/chat-parallele.ts";
 
+import { sceltaChat, type SceltaChat } from "../protocollo/impostazioni.ts";
+
+type ChatSalvata = ChatDellaHome & { scelta?: SceltaChat };
+
 export interface Argomento {
   /** Fa anche da nome della cartella dei suoi file, in ogni ambiente. */
   id: string;
@@ -43,7 +47,7 @@ interface Salvato {
   idAperto: string;
   argomenti: Argomento[];
   /** Gli argomenti aperti nelle chat parallele (ADR 0052). */
-  chat?: ChatDellaHome[];
+  chat?: ChatSalvata[];
 }
 
 /** Da dove viene il primo argomento quando il registro non esiste ancora. */
@@ -58,7 +62,7 @@ export class RegistroArgomenti {
   readonly #argomenti: Map<string, Argomento>;
   #idAperto: string;
   /** Le chat parallele, con l'argomento che ciascuna tiene aperto. */
-  #chat: ChatDellaHome[];
+  #chat: ChatSalvata[];
   readonly #ascoltatori = new Set<(stato: StatoArgomenti) => void>();
 
   private constructor(file: string, salvato: Salvato) {
@@ -73,7 +77,7 @@ export class RegistroArgomenti {
       if (!eNumeroDiChatParallela(chat?.numero) || argomento === undefined || argomento.archiviatoIl !== undefined) continue;
       if (viste.has(chat.idAperto) || this.#chat.some((altra) => altra.numero === chat.numero)) continue;
       viste.add(chat.idAperto);
-      this.#chat.push({ numero: chat.numero, idAperto: chat.idAperto });
+      this.#chat.push({ numero: chat.numero, idAperto: chat.idAperto, ...(chat.scelta && { scelta: sceltaChat(chat.scelta) }) });
     }
   }
 
@@ -110,16 +114,27 @@ export class RegistroArgomenti {
 
   /** Le chat parallele aperte, in ordine. */
   chatParallele(): ChatDellaHome[] {
-    return [...this.#chat].sort((a, b) => a.numero - b.numero).map((chat) => ({ ...chat }));
+    return [...this.#chat].sort((a, b) => a.numero - b.numero).map(({ numero, idAperto }) => ({ numero, idAperto }));
+  }
+
+  scelta(numero: number): SceltaChat | undefined {
+    return this.#chat.find((chat) => chat.numero === numero)?.scelta;
+  }
+
+  async ricordaScelta(numero: number, scelta: SceltaChat): Promise<void> {
+    const chat = this.#chat.find((chat) => chat.numero === numero);
+    if (!chat) return;
+    chat.scelta = sceltaChat(scelta);
+    await this.#salva();
   }
 
   /** Apre una chat parallela con un argomento nuovo; nulla se sono già tutte aperte. */
-  async apriChat(ora: number = Date.now()): Promise<{ numero: number; argomento: Argomento } | undefined> {
+  async apriChat(ora: number = Date.now(), scelta?: SceltaChat): Promise<{ numero: number; argomento: Argomento } | undefined> {
     const numero = primoNumeroLibero(this.#chat.map((chat) => chat.numero));
     if (numero === undefined) return undefined;
     const argomento: Argomento = { id: this.#idLibero(ora), apertoIl: new Date(ora).toISOString() };
     this.#argomenti.set(argomento.id, argomento);
-    this.#chat.push({ numero, idAperto: argomento.id });
+    this.#chat.push({ numero, idAperto: argomento.id, ...(scelta && { scelta: sceltaChat(scelta) }) });
     await this.#salva();
     this.#avvisa();
     return { numero, argomento };
@@ -209,7 +224,7 @@ export class RegistroArgomenti {
     this.#archiviaODimentica(precedente, chiuso, quando);
     this.#argomenti.set(prossimo.id, prossimo);
     if (numero === CHAT_PRINCIPALE) this.#idAperto = prossimo.id;
-    else this.#chat = this.#chat.map((chat) => (chat.numero === numero ? { numero, idAperto: prossimo.id } : chat));
+    else this.#chat = this.#chat.map((chat) => (chat.numero === numero ? { ...chat, idAperto: prossimo.id } : chat));
     await this.#salva();
     this.#avvisa();
     return prossimo;

@@ -53,7 +53,7 @@ import {
   type EsitoSuHost,
   type MessaggioNodo,
 } from "../protocollo/nodi.ts";
-import { IMPEGNI, leggiModelliDisponibili, MODI_PERMESSI, MOTORI, type ModificaImpostazioni, type Motore, type SceltaDelProprietario } from "../protocollo/impostazioni.ts";
+import { comuni, IMPEGNI, leggiModelliDisponibili, MODI_PERMESSI, MOTORI, type ModificaImpostazioni, type Motore, type SceltaDelProprietario } from "../protocollo/impostazioni.ts";
 import { leggiChiImplementa, progettoDellaConversazione, type StatoChiImplementa } from "../protocollo/incarichi.ts";
 import { DESCRIZIONE_MASSIMA, NOME_MASSIMO, sceltoDa, STILI_DI_SHINKA } from "../protocollo/stili.ts";
 import { BRIEF_MASSIMO, NOME_PROGETTO_MASSIMO, type NuovoProgettoAMano } from "../protocollo/progetti.ts";
@@ -776,9 +776,19 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     async (richiesta, risposta) => {
       const modifica = conLoStile(richiesta.body);
       if (modifica === undefined) return risposta.code(400).send(STILE_NON_TROVATO);
-      const impostazioni = await statoHome.cambia(modifica);
-      home.imposta(impostazioni);
-      return { impostazioni };
+      const casa = homeDi(richiesta);
+      if (!casa) return risposta.code(404).send(CHAT_NON_APERTA);
+      const condivise = comuni(modifica);
+      if (casa === home) await statoHome.cambia(modifica);
+      else {
+        await casa.cambiaScelta(modifica);
+        if (Object.keys(condivise).length) await statoHome.cambia(condivise);
+      }
+      for (const { numero } of [home, ...home.condizioniDelleChat()]) {
+        const chat = home.chat(numero);
+        if (chat && (chat === casa || Object.keys(condivise).length)) chat.imposta(chat.impostazioni);
+      }
+      return { impostazioni: casa.impostazioni };
     },
   );
 

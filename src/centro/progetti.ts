@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { leggiImpostazioni, type ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
+import { IMPOSTAZIONI_DI_PROGETTO } from "../nodo/profili.ts";
+import { sceltaChat, comuni, type SceltaChat, leggiImpostazioni, type ImpostazioniConversazione } from "../protocollo/impostazioni.ts";
 import { leggiAvvio, type AvvioApplicazione } from "../protocollo/applicazioni.ts";
 import { leggiEstensioniScelte } from "../protocollo/avvio-progetto.ts";
 import type { CartellaCollegata, Progetto } from "../protocollo/progetti.ts";
@@ -32,6 +33,7 @@ interface ProgettoSalvato extends Progetto {
 }
 
 interface ChatSalvata {
+  scelta?: SceltaChat;
   numero: number;
   idSessione?: string;
 }
@@ -68,7 +70,7 @@ export class RegistroProgetti {
       const valide = Array.isArray(progetto.chat) ? progetto.chat.filter((chat) => eNumeroDiChatParallela(chat?.numero)) : [];
       const uniche = valide.filter((chat, posto) => valide.findIndex((altra) => altra.numero === chat.numero) === posto);
       if (uniche.length === 0) delete progetto.chat;
-      else progetto.chat = uniche;
+      else progetto.chat = uniche.map((chat) => ({ ...chat, scelta: sceltaChat(chat.scelta ?? progetto.impostazioni) }));
     }
   }
 
@@ -173,7 +175,7 @@ export class RegistroProgetti {
     if (progetto === undefined) return undefined;
     const numero = primoNumeroLibero(this.chatParallele(idProgetto));
     if (numero === undefined) return undefined;
-    progetto.chat = [...(progetto.chat ?? []), { numero }];
+    progetto.chat = [...(progetto.chat ?? []), { numero, scelta: sceltaChat(progetto.impostazioni) }];
     await this.#salva();
     this.#avvisa();
     return numero;
@@ -231,14 +233,26 @@ export class RegistroProgetti {
   }
 
   /** Le impostazioni scelte per il progetto; nulla se il proprietario non le ha mai toccate. */
-  impostazioni(idProgetto: string): ImpostazioniConversazione | undefined {
-    return leggiImpostazioni(this.#progetti.get(idProgetto)?.impostazioni);
+  impostazioni(id: string): ImpostazioniConversazione | undefined {
+    const progetto = this.#progetti.get(progettoDellaConversazione(id));
+    const base = leggiImpostazioni(progetto?.impostazioni);
+    const numero = numeroDellaChat(id);
+    if (numero === CHAT_PRINCIPALE) return base;
+    const chat = progetto?.chat?.find((altra) => altra.numero === numero);
+    return chat && { ...comuni(base ?? IMPOSTAZIONI_DI_PROGETTO), ...chat.scelta };
   }
 
-  async ricordaImpostazioni(idProgetto: string, impostazioni: ImpostazioniConversazione): Promise<void> {
-    const progetto = this.#progetti.get(idProgetto);
+  async ricordaImpostazioni(id: string, impostazioni: ImpostazioniConversazione): Promise<void> {
+    const progetto = this.#progetti.get(progettoDellaConversazione(id));
     if (progetto === undefined) return;
-    progetto.impostazioni = impostazioni;
+    const numero = numeroDellaChat(id);
+    if (numero === CHAT_PRINCIPALE) progetto.impostazioni = impostazioni;
+    else {
+      const chat = progetto.chat?.find((altra) => altra.numero === numero);
+      if (!chat) return;
+      chat.scelta = sceltaChat(impostazioni);
+      progetto.impostazioni = { ...comuni(impostazioni), ...sceltaChat(progetto.impostazioni) };
+    }
     await this.#salva();
   }
 

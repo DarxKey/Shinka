@@ -77,6 +77,19 @@ export interface ModificaImpostazioni {
 /** La modifica come la manda l'interfaccia: lo stile per identificativo. */
 export type SceltaDelProprietario = Omit<ModificaImpostazioni, "stile"> & { stile?: string | null };
 
+/** Motore, modello e impegno appartengono alla chat. Le altre scelte restano comuni (ADR 0080). */
+export type SceltaChat = Pick<ImpostazioniConversazione, "motore" | "modello" | "impegno">;
+
+export function sceltaChat(scelta: SceltaChat = {}): SceltaChat {
+  const { motore, modello, impegno } = leggiImpostazioni({ ...scelta, permessi: "chiedi" }) ?? {};
+  return { ...(motore && { motore }), ...(modello && { modello }), ...(impegno && { impegno }) };
+}
+
+export function comuni<T extends ModificaImpostazioni>(modifica: T) {
+  const { motore, modello, impegno, ...resto } = modifica;
+  return resto;
+}
+
 export function applicaModifica(
   attuali: ImpostazioniConversazione,
   modifica: ModificaImpostazioni,

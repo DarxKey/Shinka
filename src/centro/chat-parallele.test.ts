@@ -12,6 +12,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { conversazioneDellaChat, eChatParallela, numeroDellaChat, primoNumeroLibero } from "../protocollo/chat-parallele.ts";
 import { progettoDellaConversazione } from "../protocollo/incarichi.ts";
 import { allestisci, finche, type Banco } from "../prove/banco.ts";
+import { RegistroProgetti } from "./progetti.ts";
 import { RegistroArgomenti } from "./argomenti.ts";
 import { COOKIE_SESSIONE, indirizzoDellaChat, numeroDellaChatNellIndirizzo } from "./centro.ts";
 
@@ -174,11 +175,18 @@ test("in un progetto una chat parallela lavora nella stessa cartella mentre la p
   chat.emetti({ tipo: "stato-progetto", testo: "A metà." });
   assert.ok(banco.lavori.canale(progetto.id)?.archiviati.some((voce) => voce.evento.tipo === "stato-progetto"));
   assert.equal(banco.lavori.canale(idConversazione)?.archiviati.some((voce) => voce.evento.tipo === "stato-progetto"), false);
-  // Le impostazioni sono del progetto: cambiate da una chat, valgono per tutte.
+  const prima = banco.lavori.impostazioni(progetto.id);
+  const cambiamenti = principale.impostazioni.length;
   const impostato = await chiama(banco, "POST", `/api/progetti/${idConversazione}/impostazioni`, { impegno: "high" });
   assert.equal(impostato.statusCode, 200, impostato.body);
-  assert.equal(banco.lavori.impostazioni(progetto.id).impegno, "high");
-  assert.equal(principale.impostazioni.at(-1)?.impegno, "high");
+  assert.deepEqual(banco.lavori.impostazioni(progetto.id), prima);
+  assert.equal(principale.impostazioni.length, cambiamenti);
+  assert.equal(chat.impostazioni.at(-1)?.impegno, "high");
+  await banco.lavori.cambiaImpostazioni(progetto.id, { motore: "codex", modello: "altro", permessi: "chiedi" });
+  assert.equal(chat.impostazioni.at(-1)?.permessi, "chiedi");
+  const riaperto = await RegistroProgetti.apri(join(banco.cartella, "progetti.json"));
+  assert.equal(riaperto.impostazioni(progetto.id)?.modello, "altro");
+  assert.deepEqual(riaperto.impostazioni(idConversazione), { ...prima, impegno: "high", permessi: "chiedi" });
 
   // Chiusa, si ferma, si chiude e la sua storia non c'è più; la principale continua.
   const archivio = join(banco.cartella, "conversazioni", "progetti", `${idConversazione}.jsonl`);
@@ -211,4 +219,21 @@ test("le chat parallele di un progetto restano dopo un riavvio, e se ne vanno co
   for (const numero of [2, 3, 4]) {
     assert.equal(existsSync(join(banco.cartella, "conversazioni", "progetti", `${progetto.id}~chat-${numero}.jsonl`)), false);
   }
+});
+
+test("la Home conserva la scelta per scheda, anche se la principale cambia motore", async (t) => {
+  const banco = await allestisci(t);
+  const imposta = (n: number, scelta: Record<string, unknown>) =>
+    chiama(banco, "POST", n === 1 ? "/api/home/impostazioni" : "/api/home/chat/" + n + "/impostazioni", scelta);
+  await imposta(1, { motore: "codex", modello: "prova" });
+  await chiama(banco, "POST", "/api/home/chat");
+  await imposta(1, { motore: "claude", modello: "sonnet" });
+  assert.equal(banco.casa.chat(2)?.impostazioni.modello, "prova");
+  assert.equal((await imposta(2, { motore: "gemini", modello: null, permessi: "chiedi" })).statusCode, 200);
+  assert.equal(banco.casa.impostazioni.modello, "sonnet");
+  assert.equal(banco.casa.impostazioni.permessi, "chiedi");
+  assert.equal(banco.casa.chat(2)?.impostazioni.modello, undefined);
+  const registro = await RegistroArgomenti.apri(join(banco.cartella, "argomenti.json"));
+  assert.equal(registro.scelta(2)?.motore, "gemini");
+  assert.equal((await imposta(3, { modello: "inesistente" })).statusCode, 404);
 });
