@@ -599,3 +599,16 @@ test("le attività valgono l'ultimo elenco arrivato", () => {
   assert.deepEqual(stato.attivita, [{ ...comando, stato: "finita" }]);
   assert.deepEqual(stato.elementi, []);
 });
+
+test("una scheda mostra la durata del turno concluso accanto alla richiesta giusta", () => {
+  const eventi: EventoConversazione[] = [
+    { tipo: "messaggio-proprietario", id: "m1", testo: "Uno" },
+    { tipo: "turno-iniziato" },
+    { tipo: "turno-concluso", riuscito: true, durataMs: 3700 },
+    { tipo: "messaggio-proprietario", id: "m2", testo: "Due" },
+  ];
+  const stato = eventi.reduce(applica, statoIniziale);
+  const prima = stato.elementi[0];
+  assert.equal(prima?.tipo === "proprietario" && prima.durataMs, 3700);
+  assert.equal(stato.elementi[1] && "durataMs" in stato.elementi[1], false);
+});

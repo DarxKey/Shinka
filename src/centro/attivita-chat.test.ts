@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { ChatInVista } from "../protocollo/attivita-chat.ts";
+import { allestisci, finche } from "../prove/banco.ts";
+import { COOKIE_SESSIONE } from "./centro.ts";
+
+test("le attività sono private e distinguono le chat, le scelte e la fine dei turni senza mandare i comandi", async (t) => {
+  const banco = await allestisci(t);
+  const url = "/api/attivita";
+  assert.equal((await banco.centro.inject({ method: "GET", url })).statusCode, 401);
+  const cookies = { [COOKIE_SESSIONE]: await banco.entra() };
+  const elenco = async () => {
+    const risposta = await banco.centro.inject({ method: "GET", url, cookies });
+    assert.equal(risposta.statusCode, 200);
+    assert.doesNotMatch(risposta.body, /argomento riservato/);
+    return risposta.json<ChatInVista[]>();
+  };
+  await banco.casa.apriChat();
+  banco.casa.canale.pubblica({ tipo: "scelta-richiesta", idScelta: "1", lavoro: "argomento riservato" });
+  const progetto = await banco.lavori.crea("Calcoli", "centro", "Una libreria.");
+  await finche(() => banco.conversazioniLocali.length === 1, "parte la principale");
+  await banco.lavori.apriChat(progetto.id);
+  const seconda = progetto.id + "~chat-2";
+  await banco.lavori.cambiaImpostazioni(seconda, { motore: "claude", modello: "locale:qwen" });
+  banco.lavori.invia(seconda, "Altra chat");
+  await finche(() => banco.conversazioniLocali.length === 2, "parte la parallela");
+  const chat = banco.conversazioniLocali[1]!;
+  chat.emetti({ tipo: "azione-iniziata", idAzione: "a", strumento: "Bash", ingresso: { command: "argomento riservato" } });
+  chat.emetti({ tipo: "permesso-richiesto", idPermesso: "p", idAzione: "a", strumento: "Bash", ingresso: {} });
+  const prima = await elenco();
+  assert.deepEqual(prima.map((c) => c.condizione), ["aspetta-te", "fermo", "al-lavoro", "aspetta-te"]);
+  assert.equal(prima[3]?.modello, "locale:qwen");
+  assert.ok(prima[3]?.passo);
+  chat.emetti({ tipo: "permesso-deciso", idPermesso: "p", decisione: "negato" });
+  chat.emetti({ tipo: "turno-concluso", riuscito: false, durataMs: 2000 });
+  const dopo = (await elenco())[3];
+  assert.equal(dopo?.fine?.riuscito, false);
+  assert.equal(dopo?.passo, undefined);
+  assert.equal(dopo?.condizione, "fermo");
+  await banco.lavori.chiudiChat(progetto.id, 2);
+  await banco.lavori.apriChat(progetto.id);
+  assert.notEqual((await elenco())[3]?.versione, dopo?.versione);
+});

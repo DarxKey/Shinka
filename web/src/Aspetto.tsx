@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { cambiaAspetto, NOMI_TEMI, NOMI_VISTE, TEMI, useAspetto, VISTE } from "./aspetto.ts";
 
-export function MenuAspetto(): ReactNode {
+export function MenuAspetto({ sfondi }: { sfondi: ReactNode }): ReactNode {
   const { tema, vista } = useAspetto();
   return (
     <details className="aspetto">
@@ -19,6 +19,10 @@ export function MenuAspetto(): ReactNode {
               </label>
             ))}
           </div>
+        </fieldset>
+        <fieldset>
+          <legend>Sfondo</legend>
+          {sfondi}
         </fieldset>
         <fieldset>
           <legend>Trascrizione</legend>

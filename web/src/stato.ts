@@ -26,6 +26,7 @@ export interface Permesso {
 export type Elemento =
   | {
       tipo: "proprietario";
+      durataMs?: number;
       chiave: string;
       testo: string;
       /** Le immagini allegate al messaggio. */
@@ -558,6 +559,11 @@ export function applica(stato: StatoChat, evento: EventoConversazione): StatoCha
             : e,
       );
       const turniAperti = Math.max(0, stato.turniAperti - 1);
+      const indice = chiusi.findLastIndex((voce) => voce.tipo === "proprietario");
+      const richiesta = chiusi[indice];
+      if (!turniAperti && richiesta?.tipo === "proprietario" && richiesta.durataMs === undefined) {
+        chiusi[indice] = { ...richiesta, durataMs: evento.durataMs };
+      }
       const { coseDaFare: _chiusa, ...senzaLista } = stato;
       stato = senzaLista;
       // Una lista finita del tutto non si porta nel turno dopo: la prossima ricomincia da capo.

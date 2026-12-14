@@ -20,6 +20,7 @@ import { conversazioneDellaChat } from "../../src/protocollo/chat-parallele.ts";
 import { Chat, type ComandoChat, type ProprietaChat } from "./Chat.tsx";
 import { condizioneInParole, giornoInBreve, skillNonViste } from "./descrivi.ts";
 import type { RichiestaAnteprima } from "./Anteprima.tsx";
+import { Attivita, useScena, Sfondi } from "./Attivita.tsx";
 import { Laterale } from "./Laterale.tsx";
 import { ascoltaAperturaDelPannello, PannelloProgetto, PannelloTerminaleHome, PulsanteTerminaleHome, PulsantiPannello, type Scheda } from "./Pannello.tsx";
 import { TERMINALE_DELLA_HOME } from "./comandi-eseguibili.ts";
@@ -238,6 +239,8 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
       pagina("Cerca nelle conversazioni", { tipo: "cerca" }),
       pagina("Elaborati", { tipo: "elaborati" }),
       pagina("Nuovo progetto", { tipo: "nuovo-progetto" }),
+      pagina("Attività", { tipo: "attivita" }),
+      pagina("Riquadri", { tipo: "riquadri" }),
       pagina("Programmati", { tipo: "programmati" }),
       pagina("Uso", { tipo: "uso" }),
       pagina("Archiviazione", { tipo: "archiviazione" }),
@@ -295,8 +298,15 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
       <MenuAffianca progetti={quadro.progetti?.progetti ?? []} attuale={vista} scelta={affiancata} allaScelta={setAffiancata} />
     ) : undefined;
 
+  const paesaggio = useScena();
   let contenuto: ReactNode;
-  if (vista.tipo === "memoria") {
+  if (vista.tipo === "attivita" || vista.tipo === "riquadri") {
+    contenuto = <Attivita menu={menu} griglia={vista.tipo === "riquadri"} {...paesaggio} allUscita={allUscita}
+      apri={({ idProgetto, numero }) => {
+        scegliChat(idProgetto, numero);
+        vaiA(idProgetto ? { tipo: "progetto", id: idProgetto } : { tipo: "home" });
+      }} />;
+  } else if (vista.tipo === "memoria") {
     contenuto = <PaginaMemoria menu={menu} stato={quadro.memoria} />;
   } else if (vista.tipo === "skill") {
     contenuto = <PaginaSkill menu={menu} stato={quadro.skill} nome={vista.nome} nuove={nuoveAllIngresso} />;
@@ -545,8 +555,9 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
     <FornitoreQuadro value={quadro}>
       <FornitoreQui value={qui}>
       <TemiDelleEstensioni quadro={quadro} />
-      <div className="guscio">
+      <div className="guscio" data-paesaggio={paesaggio.scena.sfondo}>
         <Laterale
+          sfondi={<Sfondi valore={paesaggio.scena.sfondo} cambia={(sfondo) => paesaggio.cambia({ ...paesaggio.scena, nome: "", sfondo })} />}
           vista={vista}
           quadro={quadro}
           skillNuove={skillNuove.size}

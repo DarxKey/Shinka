@@ -29,7 +29,8 @@ import { Attesa } from "./Attesa.tsx";
 import { FornitoreChat } from "./ContestoChat.ts";
 import { Controlli } from "./Controlli.tsx";
 import { Formattato, VistaVoce } from "./Elementi.tsx";
-import { raggruppa } from "./gruppi.ts";
+import { etichettaDi } from "./descrivi.ts";
+import { raggruppa, type Voce } from "./gruppi.ts";
 import { aCapo } from "./scrittura.ts";
 import { CoseDaFareInVista } from "./Piano.tsx";
 import { Parte, PostoEstensioni, PulsantiDelleEstensioni } from "./Interfaccia.tsx";
@@ -208,6 +209,11 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
   const [mostrate, setMostrate] = useState(PASSO_VOCI);
   const visibili = voci.length > mostrate ? voci.slice(-mostrate) : voci;
   const nascoste = voci.length - visibili.length;
+  const turni: Voce[][] = [];
+  for (const voce of visibili) {
+    if (!turni.length || voce.tipo === "proprietario") turni.push([]);
+    turni.at(-1)?.push(voce);
+  }
   /** Distanza dal fondo da mantenere quando si aggiungono in cima le voci precedenti. */
   const ancoraggio = useRef<number | undefined>(undefined);
   const campoTesto = useRef<HTMLTextAreaElement>(null);
@@ -593,9 +599,11 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
                 Mostra i precedenti ({nascoste})
               </button>
             )}
-            {visibili.map((voce) => (
-              <VistaVoce key={voce.chiave} voce={voce} />
-            ))}
+            {turni.map((turno, i) => <div key={turno[0]?.chiave}
+              className={occupata && i === turni.length - 1 ? "turno-chat attivo" : "turno-chat"}>
+              {turno.map((voce) => <VistaVoce key={voce.chiave} voce={voce} />)}
+              <StatoTurno turno={turno} attivo={occupata && i === turni.length - 1} attesa={aspettaTe} />
+            </div>)}
             {occupata && <Attesa aspettaTe={aspettaTe} ultimaNovita={() => ultimaNovita.current} />}
             {!occupata && aspettaTe && <div className="riga aspetta-te-riga">Aspetta una tua risposta</div>}
           </div>
@@ -814,4 +822,21 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
       </div>
     </FornitoreChat>
   );
+}
+
+function StatoTurno({ turno, attivo, attesa }: { turno: Voce[]; attivo: boolean; attesa: boolean }) {
+  const prima = turno[0];
+  if (prima?.tipo !== "proprietario") return null;
+  const azioni = turno.flatMap((v) => v.tipo === "azione" ? [v] : v.tipo === "gruppo" ? v.azioni : []);
+  const corrente = azioni.findLast((v) => !v.conclusa);
+  if (attivo) {
+    const passo = attesa ? "Aspetta te" : corrente ? etichettaDi(corrente.strumento) : "In corso";
+    return <div className="stato-turno"><i />{passo}</div>;
+  }
+  if (!prima.durataMs) return null;
+  const secondi = Math.round(prima.durataMs / 1000);
+  return <div className="stato-turno">
+    {secondi >= 60 ? Math.floor(secondi / 60) + " min " + secondi % 60 + " s" : secondi ? secondi + " s" : "< 1 s"}
+    {azioni.length > 0 && " · " + azioni.length + (azioni.length === 1 ? " azione" : " azioni")}
+  </div>;
 }

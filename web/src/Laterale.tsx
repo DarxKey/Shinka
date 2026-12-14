@@ -19,6 +19,7 @@ import type { Quadro } from "./Quadro.tsx";
 import { frammentoDi, type Vista } from "./vista.ts";
 
 export interface ProprietaLaterale {
+  sfondi: ReactNode;
   vista: Vista;
   quadro: Quadro;
   /** Quante skill sono nate o cambiate da quando il proprietario ha guardato la loro pagina. */
@@ -67,6 +68,15 @@ export function Laterale(proprieta: ProprietaLaterale): ReactNode {
       </div>
 
       <CampoCerca allaScelta={allaScelta} />
+      <div className="viste-lavoro">
+        {(["attivita", "riquadri"] as const).map((tipo) =>
+          <a key={tipo} href={frammentoDi({ tipo })} onClick={allaScelta} aria-current={vista.tipo === tipo ? "page" : undefined}>
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              {tipo === "attivita" ? <path d="M2 3h4v11H2zM8 3h4v15H8zM14 3h4v7h-4z" /> : <path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z" />}
+            </svg>
+            {tipo === "attivita" ? "Attività" : "Riquadri"}
+          </a>)}
+      </div>
 
       <a
         className={`voce ${condizioneHome}${vista.tipo === "home" ? " attuale" : ""}`}
@@ -189,7 +199,7 @@ export function Laterale(proprieta: ProprietaLaterale): ReactNode {
       </div>
 
       <BarraSinistra />
-      <MenuAspetto />
+      <MenuAspetto sfondi={proprieta.sfondi} />
       <div className="piede">
         <div className="piede-destra">
           <MenuPagine

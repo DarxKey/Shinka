@@ -67,6 +67,7 @@ import { CopiaNonValida, PasswordDellaCopiaSbagliata } from "./copia-di-sicurezz
 import { CopiaRifiutata, type CopieDiSicurezza } from "./copie.ts";
 import { ID_AMBIENTE_DEL_CENTRO, type CanaleNodo, type RegistroAmbienti } from "./ambienti.ts";
 import type { Canale } from "./canale.ts";
+import { attivitaChat } from "./attivita-chat.ts";
 import { MANIFESTO, type AggiornamentiDesktop } from "./desktop.ts";
 import type { CartelleCollegate } from "./cartelle-collegate.ts";
 import { intervalliChiesti, piuParti } from "./intervalli.ts";
@@ -1603,6 +1604,12 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     return risposta.code(202).send({ accettato: true });
   });
 
+  app.get("/api/attivita", async (_, risposta) => {
+    risposta.header("Cache-Control", "no-store");
+    const centro = ambienti.stato().ambienti.find((a) => a.id === ID_AMBIENTE_DEL_CENTRO);
+    return attivitaChat(home, lavori, centro?.nome ?? "Centro", opzioni.programmati);
+  });
+
   // Flusso del quadro: ambienti, progetti e argomenti come stanno ora, poi ogni cambiamento.
   // Uno solo per tutti, perché un browser tiene aperti pochi collegamenti verso lo stesso sito.
   app.get("/api/quadro/eventi", (richiesta, risposta) => {
@@ -3080,14 +3087,19 @@ function apriFlusso(
   });
   flusso.write("retry: 2000\n\n");
   const battito = setInterval(() => flusso.write(": battito\n\n"), BATTITO_MS);
-  richiesta.raw.on("close", () => clearInterval(battito));
+  // Il quadro ha molte sottoscrizioni, ma una sola connessione da chiudere.
+  const chiusure: (() => void)[] = [];
+  richiesta.raw.once("close", () => {
+    clearInterval(battito);
+    for (const chiudi of chiusure.splice(0)) chiudi();
+  });
   return {
     manda: (dato, nome) => {
       const intestazione = nome === undefined ? "" : `event: ${nome}\n`;
       flusso.write(`${intestazione}data: ${JSON.stringify(dato)}\n\n`);
     },
     allaChiusura: (azione) => {
-      richiesta.raw.on("close", azione);
+      chiusure.push(azione);
     },
   };
 }

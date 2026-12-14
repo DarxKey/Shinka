@@ -3,6 +3,7 @@
 import type { FileDiEstensioni } from "../../src/protocollo/scambio-estensioni.ts";
 import type { StatoOriginale } from "../../src/protocollo/originale.ts";
 import type { StatoEstensioniDelProgetto } from "../../src/protocollo/progetti.ts";
+import type { ChatInVista } from "../../src/protocollo/attivita-chat.ts";
 import type { ChiImplementa, StatoChiImplementa } from "../../src/protocollo/incarichi.ts";
 import type { ScelteAvvisi } from "../../src/protocollo/avvisi.ts";
 import type { DettaglioDellAmbiente } from "../../src/protocollo/risorse.ts";
@@ -866,4 +867,8 @@ export async function scartaCopiaCaricata(): Promise<StatoCopie> {
 /** Toglie i dati di prima dell'ultimo ripristino, tenuti da parte. */
 export async function eliminaDatiDiPrima(): Promise<StatoCopie> {
   return (await chiama("DELETE", "/api/copie/dati-di-prima")) as StatoCopie;
+}
+
+export async function leggiAttivitaChat(): Promise<ChatInVista[]> {
+  return await chiama("GET", "/api/attivita") as ChatInVista[];
 }

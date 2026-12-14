@@ -7,6 +7,8 @@
 import { useSyncExternalStore } from "react";
 
 export type Vista =
+  | { tipo: "attivita" }
+  | { tipo: "riquadri" }
   | { tipo: "home" }
   | { tipo: "argomento"; id: string }
   | { tipo: "progetto"; id: string }
@@ -42,6 +44,8 @@ const RADICI = { progetto: "progetti", argomento: "argomenti" } as const;
 
 /** Legge la vista dalla parte dell'indirizzo dopo il cancelletto. Ciò che non si capisce è la Home. */
 export function vistaDa(frammento: string): Vista {
+  if (frammento === "#/attivita") return { tipo: "attivita" };
+  if (frammento === "#/riquadri") return { tipo: "riquadri" };
   if (frammento === "#/memoria") return { tipo: "memoria" };
   if (frammento === "#/skill") return { tipo: "skill" };
   if (frammento === "#/vault") return { tipo: "vault" };
@@ -94,6 +98,9 @@ export function vistaDa(frammento: string): Vista {
 
 export function frammentoDi(vista: Vista): string {
   switch (vista.tipo) {
+    case "attivita":
+    case "riquadri":
+      return "#/" + vista.tipo;
     case "home":
       return "#/";
     case "memoria":

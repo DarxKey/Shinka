@@ -1,0 +1,294 @@
+/* Le scene restano locali. Il paesaggio è disegnato con livelli CSS e segue i colori del tema. */
+[data-paesaggio] {
+  --vetro: color-mix(in srgb, var(--superficie) 91%, transparent);
+  --ombra: 0 2px 4px #18254a08, 0 9px 28px #18254a0c;
+  --cielo: var(--sfondo);
+  background: var(--cielo);
+}
+[data-paesaggio="lago"] {
+  --cielo: radial-gradient(ellipse at 68% 50%, #fff5d5 0, transparent 40%),
+    linear-gradient(165deg, #90bdcb, #d9e8e1 50%, #86b9c9);
+  --monte: #347b8c;
+  --riva: #164b67;
+}
+[data-paesaggio="alba"] {
+  --cielo: radial-gradient(circle at 78% 39%, #fffbdb 0 6%, #fff0a660 6.2%, transparent 28%),
+    linear-gradient(165deg, #bea9d8, #fec7af 54%, #ffe1ad);
+  --monte: #a36588;
+  --riva: #643f70;
+}
+[data-paesaggio="aurora"] {
+  --cielo: radial-gradient(ellipse at 80% 6%, #7455aa, transparent 53%),
+    linear-gradient(148deg, #0b274e 16%, #1d7b87 39%, #7dddc6 49%, #5788ab 58%, #302657);
+  --monte: #413477;
+  --riva: #162440;
+}
+.guscio[data-paesaggio] {
+  position: relative;
+  isolation: isolate;
+}
+.guscio:not([data-paesaggio="carta"])::before,
+.guscio:not([data-paesaggio="carta"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.guscio::before {
+  background: var(--monte);
+  clip-path: polygon(0 42%, 13% 51%, 21% 47%, 28% 58%, 33% 60%, 44% 69%, 60% 65%, 69% 59%, 76% 57%, 87% 45%, 91% 48%, 100% 37%, 100% 100%, 0 100%);
+  opacity: .46;
+}
+.guscio::after {
+  background: linear-gradient(168deg, var(--monte) 35%, var(--riva));
+  clip-path: polygon(0 50%, 14% 55%, 22% 64%, 34% 72%, 56% 80%, 75% 71%, 81% 64%, 94% 60%, 100% 52%, 100% 100%, 0 100%);
+  opacity: .59;
+}
+.guscio .laterale, .guscio .chat > .testata, .spazio-lavoro > .testata {
+  background: var(--vetro);
+}
+.guscio .laterale { border-color: color-mix(in srgb, var(--bordo) 65%, transparent); }
+.guscio .marchio { font-size: 1.15rem; letter-spacing: -.035em; }
+.viste-lavoro {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  margin: 4px 0 10px;
+  background: color-mix(in srgb, var(--testo) 5%, transparent);
+  border-radius: 12px;
+}
+.viste-lavoro a {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 4px;
+  text-decoration: none;
+  color: var(--tenue);
+  border-radius: 9px;
+  font-weight: 550;
+}
+.viste-lavoro a:hover, .viste-lavoro a[aria-current] {
+  background: var(--superficie);
+  color: var(--accento);
+  box-shadow: var(--ombra);
+}
+.guscio .chat {
+  background: color-mix(in srgb, var(--sfondo) 52%, transparent);
+}
+.turno-chat, .chat > form.scrittura, .carta-chat, .chat .vuota {
+  border: 1px solid color-mix(in srgb, var(--bordo) 76%, transparent);
+  border-radius: 18px;
+  background: var(--vetro);
+  box-shadow: var(--ombra);
+}
+.turno-chat {
+  margin-block-end: 18px;
+  padding: clamp(12px, 2vw, 22px);
+  display: flow-root;
+}
+.turno-chat:not(:has(> :not(.nota))) {
+  background: none;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+.turno-chat > :last-child { margin-bottom: 0; }
+.turno-chat.attivo { border-color: color-mix(in srgb, var(--accento) 46%, var(--bordo)); }
+.chat .vuota { padding: 24px; text-wrap: pretty; }
+.chat > form.scrittura {
+  align-self: center;
+  inline-size: min(calc(100% - 24px), calc(var(--lettura) + 32px));
+  margin: 6px auto max(12px, env(safe-area-inset-bottom));
+  padding: 12px;
+  background: var(--superficie);
+  border-radius: 20px;
+}
+.chat > form.scrittura:focus-within { border-color: color-mix(in srgb, var(--accento) 55%, var(--bordo)); }
+.chat > form.scrittura .campo textarea { background: var(--sfondo); border-radius: 13px; }
+.spazio-lavoro {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  background: color-mix(in srgb, var(--sfondo) 36%, transparent);
+}
+.spazio-lavoro > .testata { flex: none; }
+.spazio-lavoro :is(input, select) { min-width: 0; max-width: 100%; font-size: var(--t-ui); }
+.spazio-lavoro > header input { width: min(250px, 35%); }
+.tavola, .riquadri {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(10px, 2.2cqi, 32px);
+}
+.strumenti-scena, .barra-scene, .barra-scene form, .sfondi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.strumenti-scena, .barra-scene {
+  font-size: var(--t-ui);
+  background: var(--vetro);
+  padding: 12px 16px;
+}
+.strumenti-scena {
+  justify-content: space-between;
+  margin-bottom: 18px;
+  border-radius: 16px;
+}
+.barra-scene { order: 0; border-top: 1px solid var(--bordo); }
+.barra-scene form { max-width: 100%; }
+.barra-scene input { width: 10rem; }
+.sfondi button {
+  display: grid;
+  gap: 3px;
+  background: transparent;
+  color: var(--tenue);
+  border: 1px solid transparent;
+  font-size: var(--t-piccolo);
+  padding: 4px;
+  min-height: unset;
+}
+.sfondi span {
+  width: 44px;
+  height: 23px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #8883;
+}
+.sfondi [aria-pressed="true"], .carta-chat [aria-pressed="true"] { border-color: var(--accento); color: var(--accento); background: var(--fumetto); }
+.bacheca {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.bacheca > section {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  background: color-mix(in srgb, var(--sfondo) 66%, transparent);
+  border-radius: 18px;
+}
+[data-fase="attesa"] { --fase: var(--attesa); }
+[data-fase="lavoro"] { --fase: var(--accento); }
+[data-fase="verifica"] { --fase: var(--bene); }
+[data-fase="fermo"] { --fase: var(--tenue); }
+.bacheca h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px;
+  font-size: var(--t-ui);
+  letter-spacing: -.012em;
+  text-transform: none;
+}
+.bacheca h2::before { content: ""; background: var(--fase); width: 9px; height: 9px; border-radius: 50%; }
+.bacheca h2 span { margin-inline-start: auto; font-size: .75rem; color: var(--tenue); }
+.nessuna-chat { padding: 12px; text-align: center; font-size: var(--t-piccolo); color: var(--tenue); }
+.carta-chat { min-width: 0; border-radius: 13px; }
+.carta-chat:focus-within, .carta-chat:hover { border-color: var(--fase); }
+.carta-chat .apri-chat {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  text-align: left;
+  background: transparent;
+  color: var(--testo);
+  border: 0;
+  padding: 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: var(--t-ui);
+  font-weight: 400;
+}
+.apri-chat small, .apri-chat span, .carta-chat footer {
+  color: var(--tenue);
+  font-size: var(--t-piccolo);
+}
+.apri-chat em { font-style: normal; color: var(--male); }
+.carta-chat footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+  border-top: 1px solid var(--bordo);
+  padding: 6px 10px;
+}
+.carta-chat time { margin-inline-end: auto; }
+.riquadri {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(350px, 1fr);
+}
+.riquadri[data-quanti="1"] { grid-template-columns: minmax(0, 1fr); }
+.riquadri .app.chat {
+  min-width: 0;
+  container-type: inline-size;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sfondo) 77%, transparent);
+}
+.riquadri .chat .testata { border-radius: 14px 14px 0 0; gap: 6px; padding: 6px 10px; height: 46px; }
+.riquadri .chat .conversazione { padding: 10px; }
+.riquadri .chat .scrittura { padding: 6px; margin-block: 0 8px; }
+.riquadri .turno-chat { padding: 10px; margin-bottom: 8px; }
+@container (max-width: 960px) {
+  .bacheca { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 760px) {
+  .riquadri { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(70dvh, 1fr); }
+  .barra-scene { padding: 6px 10px; }
+}
+@container (max-width: 510px) {
+  .bacheca { grid-template-columns: minmax(0, 1fr); }
+  .spazio-lavoro > .testata { flex-wrap: wrap; height: auto; gap: 8px; }
+  .spazio-lavoro > header input { flex: 1; }
+  .strumenti-scena { justify-content: center; }
+}
+@media (max-width: 860px) {
+  .guscio .laterale { background: var(--superficie); }
+  .chat > form.scrittura { margin-bottom: env(safe-area-inset-bottom); padding: 7px; inline-size: calc(100% - 10px); }
+  .turno-chat { border-radius: 14px; }
+}
+.stato-turno {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tenue);
+  margin-top: 10px;
+  font-size: var(--t-piccolo);
+  font-variant-numeric: tabular-nums;
+}
+.stato-turno i { width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
+.spazio-lavoro > header input, .barra-scene :is(input, select) {
+  border-radius: 10px;
+  background: var(--sfondo);
+  border: 1px solid var(--bordo);
+  padding: 6px 10px;
+  color: var(--testo);
+  min-height: 34px;
+}
+.carta-chat [aria-pressed] { font-size: 1.05rem; width: 34px; padding: 4px; }
+.carta-chat [aria-pressed="true"] { background: var(--fumetto); color: var(--accento); }
+.barra-scene select { max-inline-size: min(45%, 18rem); }
+@media (pointer: coarse) {
+  .spazio-lavoro .mini, .barra-scene :is(input, select), .spazio-lavoro > header input { min-height: 40px; }
+  .carta-chat [aria-pressed] { min-width: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guscio .laterale, .guscio .voce, .turno-chat .riga { transition: none; animation: none; }
+}
+/* Le altre pagine conservano la superficie opaca, anche nelle finestre desktop. */
+.principale-contenuto:not(:has(.chat, .spazio-lavoro)) { background: var(--sfondo); }
+.pannello-aspetto .sfondi { gap: 3px; }
+.pannello-aspetto .sfondi span { width: 40px; }
+.laterale .aspetto[open] { max-height: 55dvh; overflow-y: auto; flex: none; }
+.riquadri .chat .vuota { margin: 8px auto; padding: 14px; }
+.riquadri .chat:focus-within { outline: 2px solid color-mix(in srgb, var(--accento) 70%, transparent); }
+.riquadri .chat:has(.turno-chat.attivo) .spia.bene::before { background: var(--accento); }
