@@ -8,7 +8,12 @@
 import { IMPEGNI, NOMI_MOTORI, eMotore, type Impegno, type Motore } from "./impostazioni.ts";
 
 /** Chi implementa gli incarichi di un progetto: motore, modello e impegno. */
-export interface ChiImplementa {
+export interface ChiImplementa extends EsecutoreIncarico {
+  /** Senza routing vale sempre la scelta manuale. Con il routing questa resta la scelta ordinaria. */
+  routing?: { semplice: EsecutoreIncarico; complesso: EsecutoreIncarico };
+}
+
+export interface EsecutoreIncarico {
   /** Se manca vale il motore predefinito dell'installazione. */
   motore?: Motore;
   /** Se manca vale il modello predefinito del motore. */
@@ -57,6 +62,17 @@ export function progettoDellaConversazione(idConversazione: string): string {
 export function leggiChiImplementa(valore: unknown): ChiImplementa | undefined {
   if (typeof valore !== "object" || valore === null) return undefined;
   const campi = valore as Record<string, unknown>;
+  const base = leggiEsecutore(campi);
+  if (!campi.routing || typeof campi.routing !== "object") return base;
+  const { semplice, complesso } = campi.routing as Record<string, unknown>;
+  if (!semplice || typeof semplice !== "object" || !complesso || typeof complesso !== "object") return base;
+  return { ...base, routing: {
+    semplice: leggiEsecutore(semplice as Record<string, unknown>),
+    complesso: leggiEsecutore(complesso as Record<string, unknown>),
+  } };
+}
+
+function leggiEsecutore(campi: Record<string, unknown>): EsecutoreIncarico {
   const modello = typeof campi.modello === "string" && campi.modello.trim() !== "" ? campi.modello.trim().slice(0, 200) : undefined;
   const impegno = IMPEGNI.find((livello) => livello === campi.impegno);
   return {
@@ -68,6 +84,7 @@ export function leggiChiImplementa(valore: unknown): ChiImplementa | undefined {
 
 /** Chi implementa, in parole: il modello, il motore se scelto, l'impegno se scelto. */
 export function descriviChiImplementa(scelta: ChiImplementa): string {
+  if (scelta.routing) return "routing automatico per incarico. Lascia a Shinka la scelta del modello salvo richiesta esplicita del proprietario";
   const modello = scelta.modello ?? "il modello predefinito";
   const motore = scelta.motore === undefined ? "" : ` di ${NOMI_MOTORI[scelta.motore]}`;
   return `${modello}${motore}${scelta.impegno === undefined ? "" : `, impegno ${scelta.impegno}`}`;

@@ -263,3 +263,26 @@ test("un incarico che supera il tempo massimo si ferma, e uno che non parte lo d
   assert.match(fallito.testo, /L'incarico non è partito: L'ambiente è spento\./);
   assert.equal(incarichi.inCorso("p1"), false);
 });
+
+test("il routing sceglie solo fra i profili autorizzati e rispetta la scelta esplicita", async (t) => {
+  const banco = await allestisci(t);
+  const progetto = await banco.lavori.crea("Routing", "centro", "Prova");
+  const ordinario = { motore: "codex", modello: "medio" };
+  const semplice = { motore: "claude", modello: "locale:qwen" };
+  const complesso = { motore: "gemini", modello: "grande", impegno: "high" };
+  const scelta = { ...ordinario, routing: { semplice, complesso } };
+  assert.equal((await chiImplementa(banco, progetto.id, scelta)).statusCode, 200);
+  const profili = banco.lavori.chiImplementa(progetto.id);
+  assert.deepEqual(profili, scelta);
+  const base = { incarico: "Correggi refusi nel README", criteri: "Controlla il testo" };
+  assert.deepEqual(chiSvolge(profili, base), semplice);
+  assert.deepEqual(chiSvolge(profili, { ...base, incarico: "Crea il pulsante" }), ordinario);
+  assert.deepEqual(chiSvolge(profili, { ...base, incarico: "Migrazione e documentazione" }), complesso);
+  assert.deepEqual(chiSvolge(profili, { ...base, modello: "codex:altro" }), { motore: "codex", modello: "altro" });
+  await finche(() => banco.conversazioniLocali.length === 1, "è partita la guida");
+  const fine = banco.lavori.affidaIncarico(progetto.id, base);
+  await finche(() => banco.conversazioniLocali.length === 2, "è partito il modello locale");
+  assert.equal(banco.lavori.esecutoreAttivo(progetto.id)?.modello, semplice.modello);
+  banco.conversazioniLocali[1]?.emetti({ tipo: "turno-concluso", riuscito: true, durataMs: 55 });
+  assert.match((await fine).testo, /routing semplice/);
+});

@@ -715,7 +715,7 @@ const centro = await creaCentro({
     progetto: (id) => {
       const progetto = progetti.trova(progettoDellaConversazione(id));
       if (progetto === undefined || lavori.canale(id) === undefined) return undefined;
-      const chiImplementa = progetti.chiImplementa(progetto.id);
+      const chiImplementa = lavori.esecutoreAttivo(progetto.id) ?? progetti.chiImplementa(progetto.id);
       return { idAmbiente: progetto.idAmbiente, impostazioni: lavori.impostazioniInUso(id), ...(chiImplementa === undefined ? {} : { chiImplementa }) };
     },
   }),

@@ -133,6 +133,17 @@ export function leggiRichiestaIncarico(argomenti: unknown): RichiestaIncarico | 
   };
 }
 
+/** Regole locali, senza inviare il testo ad altri servizi. I lavori delicati hanno la precedenza. */
+export function categoriaIncarico(richiesta: RichiestaIncarico): "semplice" | "ordinario" | "complesso" {
+  const testo = richiesta.incarico + " " + richiesta.criteri;
+  const file = richiesta.file?.length ?? 0;
+  if (file >= 6 || testo.length > 2000 ||
+      /\b(architett\w+|architectur\w*|migra\w+|sicurezza|security|autenticazione|authentication|concorrenza|concurrency|deadlock|race condition|refactor\w*|protocollo|crittografia)\b/i.test(testo)) return "complesso";
+  if (file <= 2 && testo.length <= 600 &&
+      /\b(refus[oi]|typos?|readme|documentazione|documentation|comment[oi]|comments?|traduci|translate|rinomina|rename|formattazione|formatting)\b/i.test(richiesta.incarico)) return "semplice";
+  return "ordinario";
+}
+
 /**
  * Chi svolge l'incarico: quello scelto dal proprietario per il progetto, oppure il modello che ha
  * chiesto per questo incarico solo. Nulla se non c'è né l'uno né l'altro.
@@ -140,7 +151,10 @@ export function leggiRichiestaIncarico(argomenti: unknown): RichiestaIncarico | 
 export function chiSvolge(scelta: ChiImplementa | undefined, richiesta: RichiestaIncarico): ChiImplementa | undefined {
   if (richiesta.modello === undefined) {
     if (scelta === undefined) return undefined;
-    return { ...scelta, ...(richiesta.impegno === undefined ? {} : { impegno: richiesta.impegno }) };
+    const { routing, ...manuale } = scelta;
+    const categoria = routing && categoriaIncarico(richiesta);
+    const profilo = categoria && categoria !== "ordinario" ? routing![categoria] : manuale;
+    return { ...profilo, ...(richiesta.impegno === undefined ? {} : { impegno: richiesta.impegno }) };
   }
   // "codex:gpt-5.5" sceglie anche il motore; un modello senza motore resta su quello scelto.
   const separatore = richiesta.modello.indexOf(":");
@@ -198,6 +212,10 @@ export class Incarichi {
   attivita(idProgetto: string): Attivita[] {
     const inCorso = this.#inCorso.get(idProgetto);
     return [...(this.#finiti.get(idProgetto) ?? []), ...(inCorso === undefined ? [] : [{ ...inCorso.attivita, durataMs: Date.now() - inCorso.inizio }])];
+  }
+
+  esecutoreAttivo(idProgetto: string): ChiImplementa | undefined {
+    return this.#inCorso.get(idProgetto)?.impostazioni;
   }
 
   /** Vero se nel progetto c'è un incarico in corso. */
@@ -283,7 +301,8 @@ export class Incarichi {
       ...(chi.impegno === undefined ? {} : { impegno: chi.impegno }),
       permessi,
     };
-    const nome = descriviChiImplementa(chi);
+    const categoria = scelta?.routing && !richiesta.modello ? categoriaIncarico(richiesta) : undefined;
+    const nome = descriviChiImplementa(chi) + (categoria ? " · routing " + categoria : "");
     return new Promise<EsitoStrumento>((risolvi) => {
       const inizio = Date.now();
       let concluso = false;

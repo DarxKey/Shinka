@@ -381,7 +381,10 @@ export class LavoriDeiProgetti {
     await this.#togliArchivio(idConversazione);
     await this.#apriCanale(idConversazione);
     // La chat lo viene a sapere con il primo messaggio.
-    this.#daDire.set(idConversazione, [NOTA_CHAT_PARALLELA]);
+    const scelta = this.chiImplementa(idProgetto);
+    this.#daDire.set(idConversazione, [NOTA_CHAT_PARALLELA, ...(scelta ? [
+      `[Shinka] Il proprietario ha scelto chi implementa: ${descriviChiImplementa(scelta)}. Affida gli incarichi con affida_incarico.`,
+    ] : [])]);
     this.#avvisa();
     return { idConversazione, numero };
   }
@@ -562,6 +565,10 @@ export class LavoriDeiProgetti {
     return this.#o.progetti.estensioni(idProgetto);
   }
 
+  esecutoreAttivo(idProgetto: string): ChiImplementa | undefined {
+    return this.#incarichi.esecutoreAttivo(idProgetto);
+  }
+
   /** Chi implementa gli incarichi del progetto, se il proprietario lo ha scelto. */
   chiImplementa(idProgetto: string): ChiImplementa | undefined {
     return this.#o.progetti.chiImplementa(idProgetto);
@@ -573,8 +580,8 @@ export class LavoriDeiProgetti {
    */
   async cambiaChiImplementa(idProgetto: string, scelta: ChiImplementa | undefined): Promise<boolean> {
     if (!(await this.#o.progetti.ricordaChiImplementa(idProgetto, scelta))) return false;
-    this.#annotaOPoi(
-      idProgetto,
+    for (const id of this.#conversazioniDi(idProgetto)) this.#annotaOPoi(
+      id,
       scelta === undefined
         ? "[Shinka] In questo progetto il proprietario non vuole più un modello che implementa: il lavoro lo fai tu, senza affida_incarico."
         : `[Shinka] In questo progetto il proprietario ha scelto chi implementa: ${descriviChiImplementa(scelta)}. Pianifica e controlla tu, e affida l'implementazione con i suoi test con affida_incarico.`,

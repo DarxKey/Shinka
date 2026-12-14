@@ -44,44 +44,10 @@ export function ChiImplementa({ idProgetto, modelli }: { idProgetto: string; mod
     `${nomeDelModello(gruppi, scelta.motore, scelta.modello)}${scelta.impegno === undefined ? "" : ` · effort ${NOMI_IMPEGNI[scelta.impegno].toLowerCase()}`}`;
 
   if (bozza !== undefined) {
-    const gruppo = gruppi.find((voce) => voce.motore === undefined || voce.motore === bozza.motore);
-    const impegni = gruppo?.modelli.find((voce) => voce.valore === bozza.modello)?.impegni ?? IMPEGNI;
     return (
       <div className="chi-implementa">
         <h4>Chi implementa</h4>
-        <div className="scelte">
-          <MenuDelModello
-            etichetta="Modello di chi implementa"
-            modelli={elenco}
-            motore={bozza.motore}
-            modello={bozza.modello}
-            disattivo={lavoro}
-            allaScelta={({ motore, modello }) => {
-              const { impegno } = bozza;
-              setBozza({
-                ...(motore === undefined ? (bozza.motore === undefined ? {} : { motore: bozza.motore }) : { motore }),
-                ...(modello === null ? {} : { modello }),
-                ...(impegno === undefined ? {} : { impegno }),
-              });
-            }}
-          />
-          <select
-            aria-label="Effort di chi implementa"
-            value={bozza.impegno ?? ""}
-            disabled={lavoro}
-            onChange={(evento) => {
-              const { impegno: _, ...resto } = bozza;
-              setBozza(evento.target.value === "" ? resto : { ...resto, impegno: evento.target.value as Impegno });
-            }}
-          >
-            <option value="">Effort predefinito</option>
-            {impegni.map((voce) => (
-              <option key={voce} value={voce}>
-                Effort: {NOMI_IMPEGNI[voce]}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Profili scelta={bozza} elenco={elenco} disattivo={lavoro} cambia={setBozza} />
         <div className="pulsanti">
           <button type="button" className="mini approva" disabled={lavoro} onClick={() => salva(bozza)}>
             {lavoro ? "Salvo…" : "Salva"}
@@ -106,7 +72,12 @@ export function ChiImplementa({ idProgetto, modelli }: { idProgetto: string; mod
         <p className="tenue">Nessuno: il progetto lavora con un modello solo.</p>
       ) : (
         <p>
-          <strong>{descrivi(scelto)}</strong>
+          {scelto.routing ? <>
+            <strong>Routing automatico</strong><br />
+            Semplice · {descrivi(scelto.routing.semplice)}<br />
+            Ordinario · {descrivi(scelto)}<br />
+            Complesso · {descrivi(scelto.routing.complesso)}
+          </> : <strong>{descrivi(scelto)}</strong>}
           <br />
           <span className="tenue">Il modello del progetto pianifica e controlla, e affida a questo l'implementazione con i suoi test.</span>
         </p>
@@ -147,8 +118,6 @@ export function SceltaChiImplementa({
   alCambio: (scelta: Scelta | undefined) => void;
 }): ReactNode {
   const elenco = modelli ?? MODELLI_NOTI;
-  const gruppo = gruppiDiModelli(elenco).find((voce) => voce.motore === undefined || voce.motore === scelta?.motore);
-  const impegni = gruppo?.modelli.find((voce) => voce.valore === scelta?.modello)?.impegni ?? IMPEGNI;
   return (
     <div className="chi-implementa scelta-chi-implementa">
       <label className="spunta">
@@ -159,42 +128,81 @@ export function SceltaChiImplementa({
         <div className="tenue">Il progetto lavora con un modello solo. Lo puoi scegliere anche dopo, dalla scheda della sessione.</div>
       ) : (
         <>
-          <div className="scelte">
-            <MenuDelModello
-              etichetta="Modello di chi implementa"
-              modelli={elenco}
-              motore={scelta.motore}
-              modello={scelta.modello}
-              disattivo={disattivo}
-              allaScelta={({ motore, modello }) => {
-                const { impegno } = scelta;
-                alCambio({
-                  ...(motore === undefined ? (scelta.motore === undefined ? {} : { motore: scelta.motore }) : { motore }),
-                  ...(modello === null ? {} : { modello }),
-                  ...(impegno === undefined ? {} : { impegno }),
-                });
-              }}
-            />
-            <select
-              aria-label="Effort di chi implementa"
-              value={scelta.impegno ?? ""}
-              disabled={disattivo}
-              onChange={(evento) => {
-                const { impegno: _, ...resto } = scelta;
-                alCambio(evento.target.value === "" ? resto : { ...resto, impegno: evento.target.value as Impegno });
-              }}
-            >
-              <option value="">Effort predefinito</option>
-              {impegni.map((voce) => (
-                <option key={voce} value={voce}>
-                  Effort: {NOMI_IMPEGNI[voce]}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Profili scelta={scelta} elenco={elenco} disattivo={disattivo} cambia={alCambio} />
           <div className="tenue">Il modello del progetto pianifica e controlla, e affida a questo l'implementazione con i suoi test.</div>
         </>
       )}
+    </div>
+  );
+}
+
+interface ProprietaProfili {
+  scelta: Scelta;
+  elenco: readonly ModelloDisponibile[];
+  disattivo: boolean;
+  cambia: (scelta: Scelta) => void;
+}
+
+function Profili({ scelta, elenco, disattivo, cambia }: ProprietaProfili): ReactNode {
+  const { routing, ...base } = scelta;
+  const campi = { elenco, disattivo };
+  return <>
+    <label className="spunta">
+      <input type="checkbox" checked={!!routing} disabled={disattivo}
+        onChange={() => cambia(routing ? base : { ...base, routing: { semplice: base, complesso: base } })} />
+      Routing automatico per incarico
+    </label>
+    {routing && <>
+      <p className="tenue">Shinka sceglie in base al testo e ai file. Puoi usare modelli di motori diversi.</p>
+      <strong>Semplice · refusi, traduzioni e documentazione breve</strong>
+      <Profilo {...campi} suffisso=" semplice" scelta={routing.semplice} cambia={(semplice) => cambia({ ...base, routing: { ...routing, semplice } })} />
+      <strong>Ordinario · gli altri incarichi</strong>
+    </>}
+    <Profilo {...campi} suffisso={routing ? " ordinario" : ""} scelta={base}
+      cambia={(nuova) => cambia(routing ? { ...nuova, routing } : nuova)} />
+    {routing && <>
+      <strong>Complesso · sicurezza, migrazioni, refactoring o lavori estesi</strong>
+      <Profilo {...campi} suffisso=" complesso" scelta={routing.complesso} cambia={(complesso) => cambia({ ...base, routing: { ...routing, complesso } })} />
+    </>}
+  </>;
+}
+
+function Profilo({ scelta, elenco, disattivo, cambia: alCambio, suffisso }: ProprietaProfili & { suffisso: string }): ReactNode {
+  const gruppo = gruppiDiModelli(elenco).find((voce) => voce.motore === undefined || voce.motore === scelta?.motore);
+  const impegni = gruppo?.modelli.find((voce) => voce.valore === scelta?.modello)?.impegni ?? IMPEGNI;
+  return (
+    <div className="scelte">
+      <MenuDelModello
+        etichetta={"Modello di chi implementa" + suffisso}
+        modelli={elenco}
+        motore={scelta.motore}
+        modello={scelta.modello}
+        disattivo={disattivo}
+        allaScelta={({ motore, modello }) => {
+          const { impegno } = scelta;
+          alCambio({
+            ...(motore === undefined ? (scelta.motore === undefined ? {} : { motore: scelta.motore }) : { motore }),
+            ...(modello === null ? {} : { modello }),
+            ...(impegno === undefined ? {} : { impegno }),
+          });
+        }}
+      />
+      <select
+        aria-label={"Effort di chi implementa" + suffisso}
+        value={scelta.impegno ?? ""}
+        disabled={disattivo}
+        onChange={(evento) => {
+          const { impegno: _, ...resto } = scelta;
+          alCambio(evento.target.value === "" ? resto : { ...resto, impegno: evento.target.value as Impegno });
+        }}
+      >
+        <option value="">Effort predefinito</option>
+        {impegni.map((voce) => (
+          <option key={voce} value={voce}>
+            Effort: {NOMI_IMPEGNI[voce]}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

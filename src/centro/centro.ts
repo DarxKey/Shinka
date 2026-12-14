@@ -382,13 +382,24 @@ export interface OpzioniCentro {
 }
 
 /** Chi implementa gli incarichi di un progetto (ADR 0051), come arriva dall'interfaccia. */
-const SCHEMA_CHI_IMPLEMENTA = {
+const SCHEMA_ESECUTORE = {
   type: "object",
   additionalProperties: false,
   properties: {
     motore: { type: "string", enum: [...MOTORI] },
     modello: { type: "string", maxLength: 200 },
     impegno: { type: "string", enum: [...IMPEGNI] },
+  },
+};
+
+const SCHEMA_CHI_IMPLEMENTA = {
+  ...SCHEMA_ESECUTORE,
+  properties: {
+    ...SCHEMA_ESECUTORE.properties,
+    routing: {
+      type: "object", additionalProperties: false, required: ["semplice", "complesso"],
+      properties: { semplice: SCHEMA_ESECUTORE, complesso: SCHEMA_ESECUTORE },
+    },
   },
 };
 
