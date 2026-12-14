@@ -265,12 +265,16 @@ createInterface({ input: process.stdin }).on("line", (riga) => {
       return scrivi({ id, result: { account: null, requiresOpenaiAuth: true } });
     case "account/login/start":
       scrivi({ id, result: { type: "chatgptDeviceCode", loginId: "accesso-1", verificationUrl: "https://auth.openai.com/codex/device", userCode: "ABCD-12345" } });
-      // Il proprietario scrive il codice sul sito: qui l'accesso riesce da sé, poco dopo.
-      if (process.env.FINTO_CODEX_ACCEDE === "1") {
-        setTimeout(() => {
-          if (fileAccesso !== undefined) writeFileSync(fileAccesso, "sì");
+      // La conferma sul sito arriva dal test dopo la lettura del codice, anche a macchina carica.
+      if (process.env.FINTO_CODEX_ACCEDE === "1" && fileAccesso !== undefined) {
+        const attesa = setInterval(() => {
+          if (!existsSync(fileAccesso + ".conferma")) return;
+          clearInterval(attesa);
+          rmSync(fileAccesso + ".conferma");
+          writeFileSync(fileAccesso, "sì");
           notifica("account/login/completed", { loginId: "accesso-1", success: true, error: null });
-        }, 200);
+        }, 25);
+        attesa.unref();
       }
       return;
     case "account/login/cancel":

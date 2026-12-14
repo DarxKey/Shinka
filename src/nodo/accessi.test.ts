@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -65,12 +65,14 @@ test("Claude: l'indirizzo, poi il codice incollato; un codice sbagliato lo dice"
 });
 
 test("Codex: l'indirizzo e il codice da scrivere sul sito; l'accesso si conclude da sé", async (t) => {
-  const { accessi, cambi } = prepara(true);
+  const { accessi, cambi, fileCodex } = prepara(true);
   t.after(() => accessi.chiudi());
   const avviato = await accessi.esegui({ tipo: "avvia", motore: "codex" });
   assert.deepEqual(avviato.inCorso, [{ motore: "codex", indirizzo: "https://auth.openai.com/codex/device", codice: "ABCD-12345", chiedeCodice: false }]);
+  // Solo ora il proprietario può aver visto il codice e confermato sul sito.
+  writeFileSync(fileCodex + ".conferma", "sì");
   let stato = avviato;
-  for (const fine = Date.now() + 5000; stato.accessi?.codex?.collegato !== true && Date.now() < fine; ) {
+  for (const fine = Date.now() + 5000; (stato.accessi?.codex?.collegato !== true || stato.inCorso !== undefined) && Date.now() < fine; ) {
     await new Promise((risolvi) => setTimeout(risolvi, 100));
     stato = await accessi.esegui({ tipo: "stato" });
   }
