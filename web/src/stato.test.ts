@@ -612,3 +612,18 @@ test("una scheda mostra la durata del turno concluso accanto alla richiesta gius
   assert.equal(prima?.tipo === "proprietario" && prima.durataMs, 3700);
   assert.equal(stato.elementi[1] && "durataMs" in stato.elementi[1], false);
 });
+
+test("il diario dell'incarico resta in una sola scheda con le ultime 50 righe", () => {
+  const riga = { tipo: "diario-incarico", idIncarico: "i1", nome: "sonnet", durataMs: 0, stato: "in-corso" } as const;
+  const stato = dopo([
+    ...Array.from({ length: 60 }, (_, i) => ({ ...riga, testo: String(i) })),
+    { ...riga, stato: "fallita", errore: true, testo: "Quota esaurita" },
+    { ...riga, idIncarico: "i2", testo: "Altro lavoro" },
+  ]);
+  assert.equal(stato.elementi.length, 2);
+  const voce = stato.elementi[0];
+  assert.ok(voce?.tipo === "diario-incarico");
+  assert.equal(voce.righe.length, 50);
+  assert.equal(voce.totale, 61);
+  assert.equal(voce.righe.at(-1)?.stato, "fallita");
+});

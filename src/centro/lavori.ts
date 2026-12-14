@@ -527,11 +527,12 @@ export class LavoriDeiProgetti {
    * Chi guida il progetto affida un incarico a chi implementa, e ne aspetta la fine (ADR 0051).
    * Non lancia: ciò che va storto è nella risposta.
    */
-  affidaIncarico(idProgetto: string, argomenti: unknown): Promise<EsitoStrumento> {
+  affidaIncarico(idConversazione: string, argomenti: unknown): Promise<EsitoStrumento> {
+    const idProgetto = progettoDellaConversazione(idConversazione);
     const progetto = this.#o.progetti.trova(idProgetto);
     if (progetto === undefined) return Promise.resolve({ testo: "Progetto non trovato.", errore: true });
     if (!this.#o.ambienti.attivo(progetto.idAmbiente)) return Promise.resolve({ testo: "L'ambiente del progetto è spento.", errore: true });
-    return this.#incarichi.affida(progetto, this.#o.progetti.chiImplementa(idProgetto), this.impostazioniInUso(idProgetto).permessi, argomenti);
+    return this.#incarichi.affida(progetto, this.#o.progetti.chiImplementa(idProgetto), this.impostazioniInUso(idConversazione).permessi, argomenti, idConversazione);
   }
 
   /**
@@ -540,7 +541,7 @@ export class LavoriDeiProgetti {
    */
   async cambiaEstensioni(idProgetto: string, scelte: readonly string[] | undefined): Promise<boolean> {
     if (!(await this.#o.progetti.ricordaEstensioni(idProgetto, scelte))) return false;
-    const nota = `[Shinka] Il proprietario ha cambiato le estensioni di questo progetto: ${scelte === undefined ? "ora ha tutte quelle accese nel suo ambiente" : scelte.length === 0 ? "ora non ne ha nessuna" : `ora ha ${scelte.join(", ")}`}. Gli strumenti e i modelli locali sono quelli nuovi.`;
+    const nota = `[Shinka] Il proprietario ha cambiato le estensioni di questo progetto: ${scelte === undefined ? "ora ha tutte quelle accese nel suo ambiente" : scelte.length === 0 ? "ora non ne ha nessuna" : `ora ha ${scelte.join(", ")}`}. Gli strumenti sono quelli nuovi.`;
     for (const idConversazione of this.#conversazioniDi(idProgetto)) {
       // Ferma, la conversazione si chiude subito e la nota arriva con il prossimo messaggio; al lavoro, dopo il turno.
       if ((this.#canali.get(idConversazione)?.sospesi.turni ?? 0) > 0) this.#daRiaprire.add(idConversazione);
@@ -644,10 +645,10 @@ export class LavoriDeiProgetti {
     );
   }
 
-  /** Ferma una conversazione del progetto; la principale ferma anche l'incarico che sta aspettando. */
+  /** Ferma una conversazione del progetto; ferma anche l'incarico che sta aspettando. */
   async interrompi(idConversazione: string): Promise<void> {
     // Prima l'incarico: chi guida lo sta aspettando, e saprà che è stato fermato.
-    if (numeroDellaChat(idConversazione) === CHAT_PRINCIPALE) await this.#incarichi.interrompi(idConversazione);
+    await this.#incarichi.interrompi(idConversazione);
     await this.#porte.get(idConversazione)?.interrompi();
   }
 
@@ -968,9 +969,9 @@ export class LavoriDeiProgetti {
     });
   }
 
-  /** Le attività di una conversazione del progetto; nella principale anche quelle dei suoi incarichi. */
+  /** Le attività di una conversazione del progetto; comprese quelle dei suoi incarichi. */
   #pubblicaAttivita(idConversazione: string): void {
-    const incarichi = numeroDellaChat(idConversazione) === CHAT_PRINCIPALE ? this.#incarichi.attivita(idConversazione) : [];
+    const incarichi = this.#incarichi.attivita(idConversazione);
     const dellaConversazione = this.#attivitaDellaConversazione.get(idConversazione);
     if (dellaConversazione === undefined && incarichi.length === 0) return;
     this.#canali.get(idConversazione)?.pubblica({ tipo: "attivita", attivita: [...(dellaConversazione ?? []), ...incarichi] });

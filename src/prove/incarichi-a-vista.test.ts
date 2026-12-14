@@ -87,6 +87,10 @@ for (const [nome, larghezza] of [["largo", 1400], ["telefono", 390]] as const) {
     const incarico = banco.conversazioniLocali[1];
     assert.ok(incarico !== undefined);
     incarico.emetti({ tipo: "azione-iniziata", idAzione: "i1", strumento: "Write", ingresso: { file_path: "src/somma.ts" } });
+    const diario = pagina.locator(".diario-incarico");
+    await diario.getByText("→ Scrittura · somma.ts").waitFor();
+    assert.match(await diario.locator("summary").innerText(), /sonnet/);
+    await fotografa("diario");
     await pagina.getByLabel("Sessione: un'attività in corso").waitFor();
     await pagina.locator(".menu-sessione > summary").click();
     await scheda.locator(".attivita.in-corso", { hasText: "Scrivi la funzione somma." }).getByText("ora: Write").waitFor();
@@ -111,5 +115,10 @@ for (const [nome, larghezza] of [["largo", 1400], ["telefono", 390]] as const) {
     await pagina.locator(".menu-sessione > summary").click();
     await scheda.locator(".attivita", { hasText: "Scrivi la funzione somma." }).getByText(/Concluso da sonnet/).waitFor();
     await fotografa("finito");
+    await pagina.reload();
+    await diario.locator("summary").filter({ hasText: "Concluso" }).click();
+    await diario.getByText(/Fatto: somma/).waitFor();
+    assert.equal(await diario.count(), 1);
+    assert.ok(await diario.evaluate((el) => el.scrollWidth <= el.clientWidth));
   });
 }

@@ -131,6 +131,8 @@ export type EventoConversazione =
   | { tipo: "riavvolto"; idMessaggio: string; fileRiportati?: string[] }
   /** Le attività della conversazione, in corso e appena finite: comandi in background e agenti. Vale l'ultimo. */
   | { tipo: "attivita"; attivita: Attivita[] }
+  /** Una riga sintetica di chi implementa, distinta dalle azioni della guida. */
+  | { tipo: "diario-incarico"; idIncarico: string; nome: string; durataMs: number; testo: string; stato: Attivita["stato"]; errore?: true }
   /**
    * I file cambiati in un turno, da Claude con i suoi strumenti di modifica o dai comandi che ha
    * eseguito: arriva a fine turno. `altri` conta quelli cambiati senza che se ne tenga la versione.

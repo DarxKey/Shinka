@@ -201,8 +201,37 @@ function TestoConFonti({ testo }: { testo: string }): ReactNode {
   );
 }
 
+function DiarioIncarico({ diario }: { diario: Extract<Elemento, { tipo: "diario-incarico" }> }): ReactNode {
+  const { righe, totale } = diario;
+  const ultima = righe.at(-1)!;
+  const stato = { "in-corso": "In corso", finita: "Concluso", fallita: "Errore", fermata: "Fermato" }[ultima.stato];
+  const [aperto, apri] = useState<boolean>();
+  const mostra = aperto ?? ultima.stato === "in-corso";
+  return (
+    <details className="riga diario-incarico" data-stato={ultima.stato} open={mostra}>
+      <summary onClick={(evento) => { evento.preventDefault(); apri(!mostra); }}>
+        <strong>Incarico · {ultima.nome}</strong>
+        <span>{stato}{ultima.stato !== "in-corso" && ` · ${Math.round(ultima.durataMs / 1000)} s`}</span>
+        {!mostra && ultima.stato === "fallita" && <small>{ultima.testo}</small>}
+      </summary>
+      {mostra && (
+        <ol aria-label="Log dell’incarico">
+          {[...righe].reverse().map((riga, i) => (
+            <li key={totale - i} className={riga.errore ? "errore" : undefined}>
+              <time>+{Math.floor(riga.durataMs / 1000)} s</time><span>{riga.testo}</span>
+            </li>
+          ))}
+          {totale > righe.length && <li className="tenue">Mostrate le ultime {righe.length} righe</li>}
+        </ol>
+      )}
+    </details>
+  );
+}
+
 function AltraVoce({ voce }: { voce: Exclude<Voce, { tipo: "proprietario" | "testo" }> }): ReactNode {
   switch (voce.tipo) {
+    case "diario-incarico":
+      return <DiarioIncarico diario={voce} />;
     case "azione":
       return <VistaAzione azione={voce} />;
     case "gruppo":

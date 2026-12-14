@@ -7824,3 +7824,28 @@ kbd {
   padding-left: 18px;
   color: var(--tenue);
 }
+
+.riga.diario-incarico {
+  background: var(--superficie);
+  border: 1px solid var(--bordo);
+  border-left: 3px solid var(--accento);
+  border-radius: var(--raggio);
+  font: var(--t-ui) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.diario-incarico[data-stato="finita"] { border-left-color: var(--bene); }
+.diario-incarico[data-stato="fallita"] { border-left-color: var(--male); }
+.diario-incarico summary { padding: 10px 12px; cursor: pointer; }
+.diario-incarico summary span { color: var(--tenue); margin-left: 10px; white-space: nowrap; }
+.diario-incarico ol {
+  margin: 0;
+  padding: 6px 12px;
+  max-height: 12em;
+  overflow-y: auto;
+  border-top: 1px solid var(--bordo);
+  font: var(--t-piccolo)/1.6 var(--font-codice);
+}
+.diario-incarico li { display: flex; gap: 12px; padding: 2px 0; }
+.diario-incarico time { flex: 0 0 7ch; color: var(--tenue); text-align: right; }
+.diario-incarico li.errore, .diario-incarico[data-stato="fallita"] summary span { color: var(--male); }
+.diario-incarico summary small { display: block; margin-top: 4px; color: var(--male); font-size: inherit; }

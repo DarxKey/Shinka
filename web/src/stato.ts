@@ -23,7 +23,10 @@ export interface Permesso {
   regola?: string;
 }
 
+type RigaIncarico = Extract<EventoConversazione, { tipo: "diario-incarico" }>;
+
 export type Elemento =
+  | { tipo: "diario-incarico"; chiave: string; righe: RigaIncarico[]; totale: number }
   | {
       tipo: "proprietario";
       durataMs?: number;
@@ -345,6 +348,14 @@ export function applica(stato: StatoChat, evento: EventoConversazione): StatoCha
         ...(evento.file === undefined ? {} : { file: evento.file }),
         ...(evento.modificabile === true ? { modificabile: true as const } : {}),
       });
+
+    case "diario-incarico": {
+      const chiave = evento.idIncarico;
+      if (!trova(stato, chiave)) return aggiungi(stato, { tipo: evento.tipo, chiave, righe: [evento], totale: 1 });
+      return cambia(stato, chiave, (e) => e.tipo === "diario-incarico"
+        ? { ...e, righe: [...e.righe.slice(-49), evento], totale: e.totale + 1 }
+        : e);
+    }
 
     case "attivita":
       return { ...stato, attivita: evento.attivita };

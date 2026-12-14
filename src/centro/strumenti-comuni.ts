@@ -26,6 +26,8 @@ export interface ChiChiama {
   origine: string;
   /** Vero se chiama la conversazione di un incarico del progetto: non affida incarichi e non installa (ADR 0051). */
   daUnIncarico?: true;
+  /** La chat a cui tornano gli eventi di un incarico. */
+  idConversazione?: string;
 }
 
 /**
@@ -36,6 +38,7 @@ export function chiDiUnProgetto(idConversazione: string, nomeDelProgetto: (idPro
   const idProgetto = progettoDellaConversazione(idConversazione);
   return {
     chiave: idProgetto,
+    idConversazione,
     origine: `Progetto "${nomeDelProgetto(idProgetto) ?? idProgetto}"`,
     ...(eIncarico(idConversazione) ? { daUnIncarico: true as const } : {}),
   };
@@ -77,7 +80,7 @@ export type StrumentiProgrammati = (chi: ChiChiama, nome: string, argomenti: Rec
 export type StrumentiCollegate = (chiave: string, nome: string, argomenti: Record<string, unknown>) => Promise<EsitoStrumento>;
 
 /** Chi guida un progetto affida un incarico a chi implementa, e ne aspetta la fine (ADR 0051). */
-export type AffidaIncarico = (idProgetto: string, argomenti: unknown) => Promise<EsitoStrumento>;
+export type AffidaIncarico = (idConversazione: string, argomenti: unknown) => Promise<EsitoStrumento>;
 
 /** Il progetto Shinka chiede di installare la versione che ha scritto: la si prepara, la si prova e si mostra la scheda. */
 export type ChiediInstallazione = (idProgetto: string, riassunto: unknown) => Promise<EsitoStrumento>;
@@ -282,7 +285,7 @@ export class StrumentiComuni {
         }
         case "affida_incarico": {
           if (this.#affidaIncarico === undefined) return fallito("In questa installazione di Shinka gli incarichi non ci sono.");
-          return await this.#affidaIncarico(chi.chiave, argomenti);
+          return await this.#affidaIncarico(chi.idConversazione ?? chi.chiave, argomenti);
         }
         case "aggiorna_gateway": {
           if (this.#aggiornaGateway === undefined) {

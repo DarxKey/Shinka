@@ -286,3 +286,35 @@ test("il routing sceglie solo fra i profili autorizzati e rispetta la scelta esp
   banco.conversazioniLocali[1]?.emetti({ tipo: "turno-concluso", riuscito: true, durataMs: 55 });
   assert.match((await fine).testo, /routing semplice/);
 });
+
+test("il diario e i permessi dell'incarico seguono la chat che lo ha affidato", async (t) => {
+  const banco = await allestisci(t);
+  const progetto = await banco.lavori.crea("Diario", "centro", "Prova", undefined, undefined, undefined, {
+    chiImplementa: { modello: "sonnet" },
+  });
+  await finche(() => banco.conversazioniLocali.length === 1, "parte la principale");
+  await banco.lavori.apriChat(progetto.id);
+  const chat = progetto.id + "~chat-2";
+  banco.lavori.invia(chat, "Prova");
+  await finche(() => banco.conversazioniLocali.length === 2, "parte la chat");
+  const risposta = banco.comuniDelProgetto(chat, "affida_incarico", { incarico: "Scrivi", criteri: "Verifica" });
+  await finche(() => banco.conversazioniLocali.length === 3, "parte chi implementa");
+  const agente = banco.conversazioniLocali[2]!;
+  agente.emetti({ tipo: "azione-iniziata", idAzione: "a1", strumento: "Bash", ingresso: { command: "dato riservato" } });
+  agente.emetti({ tipo: "azione-conclusa", idAzione: "a1", errore: false, esito: "uscita riservata" });
+  agente.emetti({ tipo: "ragionamento", idRagionamento: "r1", testo: "pensiero" });
+  agente.emetti({ tipo: "testo-concluso", idTesto: "t1", testo: "Verifico il risultato" });
+  agente.emetti({ tipo: "permesso-richiesto", idPermesso: "p1", idAzione: "a2", strumento: "Read", ingresso: {} });
+  assert.equal(eventi(banco, progetto.id).some((e) => e.tipo === "diario-incarico" || e.tipo === "permesso-richiesto"), false);
+  assert.ok(eventi(banco, chat).some((e) => e.tipo === "permesso-richiesto"));
+  assert.equal(banco.lavori.decidiPermesso(chat, "p1", "approvato"), true);
+  await banco.lavori.interrompi(progetto.id);
+  assert.equal(agente.interruzioni, 0);
+  await banco.lavori.interrompi(chat);
+  assert.equal(agente.interruzioni, 1);
+  agente.emetti({ tipo: "turno-concluso", riuscito: false, durataMs: 200, interrotto: true });
+  assert.equal((await risposta).errore, true);
+  const diario = eventi(banco, chat).filter((e) => e.tipo === "diario-incarico");
+  assert.deepEqual(diario.map((e) => e.testo), ["Scrivi", "→ Comando", "✓ Comando", "Verifico il risultato", "Attende il tuo permesso · Read", "Permesso approvato", "fermato dal proprietario"]);
+  assert.equal(diario.at(-1)?.stato, "fermata");
+});

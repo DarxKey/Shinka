@@ -23,6 +23,7 @@ import type {
 import { IMPEGNI, MOTORI, type Impegno, type ImpostazioniConversazione, type ModoPermessi, type Motore } from "../protocollo/impostazioni.ts";
 import {
   conversazioneDellIncarico,
+  progettoDellaConversazione,
   descriviChiImplementa,
   DURATA_INCARICO_MASSIMA_MS,
   INCARICO_MASSIMO,
@@ -66,10 +67,10 @@ export interface MisuraIncarico {
 export interface OpzioniIncarichi {
   /** Chi esegue nell'ambiente di un progetto. */
   esecutore(idAmbiente: string): Esecutore;
-  /** Mette un evento nella conversazione del progetto: permessi e domande dell'incarico. */
-  pubblica(idProgetto: string, evento: EventoConversazione): void;
+  /** Diario, permessi e domande nella chat della guida. */
+  pubblica(idConversazione: string, evento: EventoConversazione): void;
   /** Le attività degli incarichi di un progetto sono cambiate. */
-  attivitaCambiate(idProgetto: string): void;
+  attivitaCambiate(idConversazione: string): void;
   /** Le estensioni scelte per il progetto. */
   estensioni(idProgetto: string): readonly string[] | undefined;
   /** Il file in cui ogni incarico finito lascia le sue misure, una riga JSON per incarico. */
@@ -81,6 +82,8 @@ export interface OpzioniIncarichi {
 /** Ciò che un incarico in corso tiene a mente. */
 interface InCorso {
   id: string;
+  chat: string;
+  strumenti: Map<string, string>;
   idProgetto: string;
   idAmbiente: string;
   porta: PortaConversazione;
@@ -200,7 +203,7 @@ export class Incarichi {
   /** Al più un incarico per volta in ogni progetto: due modelli nella stessa cartella non lavorano insieme. */
   readonly #inCorso = new Map<string, InCorso>();
   /** Le attività degli incarichi finiti, per progetto, le più recenti per ultime. */
-  readonly #finiti = new Map<string, Attivita[]>();
+  readonly #finiti = new Map<string, { chat: string; attivita: Attivita }[]>();
   /** L'uscita di ogni incarico, per attività: resta finché l'attività resta. */
   readonly #uscite = new Map<string, string>();
 
@@ -209,9 +212,12 @@ export class Incarichi {
   }
 
   /** Le attività degli incarichi di un progetto: quello in corso e gli ultimi finiti. */
-  attivita(idProgetto: string): Attivita[] {
+  attivita(chat: string): Attivita[] {
+    const idProgetto = progettoDellaConversazione(chat);
     const inCorso = this.#inCorso.get(idProgetto);
-    return [...(this.#finiti.get(idProgetto) ?? []), ...(inCorso === undefined ? [] : [{ ...inCorso.attivita, durataMs: Date.now() - inCorso.inizio }])];
+    const elenco = (this.#finiti.get(idProgetto) ?? []).filter((voce) => voce.chat === chat).map((voce) => voce.attivita);
+    if (inCorso?.chat === chat) elenco.push({ ...inCorso.attivita, durataMs: Date.now() - inCorso.inizio });
+    return elenco;
   }
 
   esecutoreAttivo(idProgetto: string): ChiImplementa | undefined {
@@ -247,9 +253,9 @@ export class Incarichi {
   }
 
   /** Il proprietario ferma il progetto: si ferma anche il suo incarico. */
-  async interrompi(idProgetto: string): Promise<void> {
-    const inCorso = this.#inCorso.get(idProgetto);
-    if (inCorso === undefined) return;
+  async interrompi(chat: string): Promise<void> {
+    const inCorso = this.#inCorso.get(progettoDellaConversazione(chat));
+    if (inCorso?.chat !== chat) return;
     await inCorso.porta.interrompi();
   }
 
@@ -265,7 +271,7 @@ export class Incarichi {
   chiudiDelProgetto(idProgetto: string): void {
     const inCorso = this.#inCorso.get(idProgetto);
     inCorso?.concludi({ riuscito: false, durataMs: Date.now() - inCorso.inizio, interrotto: true, errore: "Il progetto è stato eliminato." });
-    for (const finita of this.#finiti.get(idProgetto) ?? []) this.#uscite.delete(finita.id);
+    for (const finita of this.#finiti.get(idProgetto) ?? []) this.#uscite.delete(finita.attivita.id);
     this.#finiti.delete(idProgetto);
   }
 
@@ -280,7 +286,7 @@ export class Incarichi {
    * Affida un incarico e ne aspetta la fine: la risposta per chi guida, con il resoconto di chi
    * implementa e le misure. Non lancia: ciò che va storto è nella risposta.
    */
-  async affida(progetto: Progetto, scelta: ChiImplementa | undefined, permessi: ModoPermessi, argomenti: unknown): Promise<EsitoStrumento> {
+  async affida(progetto: Progetto, scelta: ChiImplementa | undefined, permessi: ModoPermessi, argomenti: unknown, chat = progetto.id): Promise<EsitoStrumento> {
     const richiesta = leggiRichiestaIncarico(argomenti);
     if ("motivo" in richiesta) return { testo: richiesta.motivo, errore: true };
     const chi = chiSvolge(scelta, richiesta);
@@ -308,6 +314,8 @@ export class Incarichi {
       let concluso = false;
       const stato: InCorso = {
         id,
+        chat,
+        strumenti: new Map(),
         idProgetto: progetto.id,
         idAmbiente: progetto.idAmbiente,
         // Assegnata subito sotto: la conversazione nasce dopo, perché i suoi eventi trovano questo stato.
@@ -341,6 +349,7 @@ export class Incarichi {
         },
       };
       this.#inCorso.set(progetto.id, stato);
+      this.#riga(stato, stato.attivita.descrizione);
       try {
         stato.porta = this.#o.esecutore(progetto.idAmbiente).apriConversazione(
           conversazioneDellIncarico(progetto.id, id),
@@ -353,6 +362,7 @@ export class Incarichi {
           () => this.#o.estensioni(progetto.id),
         );
         stato.porta.invia(testoDellIncarico(richiesta));
+        if (concluso) return;
       } catch (errore) {
         stato.concludi({ riuscito: false, durataMs: 0, errore: `L'incarico non è partito: ${errore instanceof Error ? errore.message : String(errore)}` });
         return;
@@ -364,12 +374,20 @@ export class Incarichi {
         setTimeout(() => stato.concludi({ riuscito: false, durataMs: Date.now() - inizio, interrotto: true }), 30_000).unref();
       }, this.#o.durataMassimaMs ?? DURATA_INCARICO_MASSIMA_MS);
       stato.scadenza.unref();
-      this.#o.attivitaCambiate(progetto.id);
+      this.#o.attivitaCambiate(chat);
+    });
+  }
+
+  #riga(stato: InCorso, testo: string, errore = false): void {
+    this.#o.pubblica(stato.chat, {
+      tipo: "diario-incarico", idIncarico: stato.attivita.id, nome: stato.nome,
+      durataMs: Date.now() - stato.inizio, stato: stato.attivita.stato,
+      testo: primaRiga(testo), ...(errore && { errore: true as const }),
     });
   }
 
   #evento(stato: InCorso, evento: EventoConversazione): void {
-    const { idProgetto } = stato;
+    if (this.#inCorso.get(stato.idProgetto) !== stato) return;
     switch (evento.tipo) {
       case "stato": {
         if (evento.stato.modello !== undefined) stato.modelloVero = evento.stato.modello;
@@ -377,46 +395,61 @@ export class Incarichi {
         if (vram !== undefined && (stato.vramPiccoMb === undefined || vram > stato.vramPiccoMb)) stato.vramPiccoMb = vram;
         return;
       }
-      case "azione-iniziata":
+      case "azione-iniziata": {
         stato.azioni += 1;
+        const azione = descriviAzione(evento.strumento, evento.ingresso);
+        stato.strumenti.set(evento.idAzione, azione);
+        this.#riga(stato, "→ " + azione);
         stato.trascrizione.push(`→ ${nomeBreve(evento.strumento)}`);
         stato.attivita = { ...stato.attivita, ultimoStrumento: nomeBreve(evento.strumento), strumentiUsati: stato.azioni };
-        this.#o.attivitaCambiate(idProgetto);
+        this.#o.attivitaCambiate(stato.chat);
         return;
+      }
       case "testo-concluso":
         if (evento.testo.trim() === "") return;
+        this.#riga(stato, evento.testo);
         stato.ultimoTesto = evento.testo;
         stato.trascrizione.push(evento.testo);
         return;
       case "errore":
+        this.#riga(stato, evento.messaggio, true);
         stato.ultimoErrore = evento.messaggio;
         stato.trascrizione.push(`Errore: ${evento.messaggio}`);
         return;
       case "modifiche":
+        if (evento.file.length) this.#riga(stato, "File modificati · " + evento.file.map((f) => f.percorso).join(", "));
         for (const file of evento.file) stato.file.set(file.percorso, file.stato);
         stato.altriFile += evento.altri ?? 0;
         return;
-      case "azione-conclusa":
+      case "azione-conclusa": {
+        const strumento = stato.strumenti.get(evento.idAzione);
+        if (strumento) this.#riga(stato, (evento.errore ? "Errore · " : "✓ ") + strumento, evento.errore);
+        stato.strumenti.delete(evento.idAzione);
         if (!stato.azioniMostrate.delete(evento.idAzione)) return;
-        this.#o.pubblica(idProgetto, { tipo: "azione-conclusa", idAzione: evento.idAzione, errore: evento.errore, esito: evento.esito.length > ESITO_MOSTRATO ? `${evento.esito.slice(0, ESITO_MOSTRATO)}\n… [tagliato]` : evento.esito });
+        this.#o.pubblica(stato.chat, { tipo: "azione-conclusa", idAzione: evento.idAzione, errore: evento.errore, esito: evento.esito.length > ESITO_MOSTRATO ? `${evento.esito.slice(0, ESITO_MOSTRATO)}\n… [tagliato]` : evento.esito });
         return;
+      }
       case "permesso-richiesto":
+        this.#riga(stato, "Attende il tuo permesso · " + nomeBreve(evento.strumento));
         stato.permessi.add(evento.idPermesso);
         stato.azioniMostrate.add(evento.idAzione);
         // Il proprietario decide dalla conversazione del progetto, e deve sapere chi lo chiede.
-        this.#o.pubblica(idProgetto, { ...evento, motivo: `Lo chiede ${stato.nome}, che svolge un incarico.${evento.motivo === undefined ? "" : ` ${evento.motivo}`}` });
+        this.#o.pubblica(stato.chat, { ...evento, motivo: `Lo chiede ${stato.nome}, che svolge un incarico.${evento.motivo === undefined ? "" : ` ${evento.motivo}`}` });
         return;
       case "permesso-deciso":
         if (!stato.permessi.delete(evento.idPermesso)) return;
-        this.#o.pubblica(idProgetto, evento);
+        this.#riga(stato, "Permesso " + evento.decisione);
+        this.#o.pubblica(stato.chat, evento);
         return;
       case "domande-poste":
+        this.#riga(stato, "Attende una tua risposta");
         stato.domande.add(evento.idDomande);
-        this.#o.pubblica(idProgetto, evento);
+        this.#o.pubblica(stato.chat, evento);
         return;
       case "domande-chiuse":
         if (!stato.domande.delete(evento.idDomande)) return;
-        this.#o.pubblica(idProgetto, evento);
+        this.#riga(stato, "Domande " + evento.esito);
+        this.#o.pubblica(stato.chat, evento);
         return;
       case "turno-concluso":
         stato.concludi({
@@ -444,9 +477,9 @@ export class Incarichi {
       // Una conversazione che non si chiude non deve fermare la risposta a chi guida.
     }
     // Ciò che l'incarico lasciava in attesa del proprietario non aspetta più.
-    for (const idPermesso of stato.permessi) this.#o.pubblica(stato.idProgetto, { tipo: "permesso-deciso", idPermesso, decisione: "negato" });
-    for (const idDomande of stato.domande) this.#o.pubblica(stato.idProgetto, { tipo: "domande-chiuse", idDomande, esito: "annullate" });
-    for (const idAzione of stato.azioniMostrate) this.#o.pubblica(stato.idProgetto, { tipo: "azione-conclusa", idAzione, esito: "L'incarico è finito prima di quest'azione.", errore: true });
+    for (const idPermesso of stato.permessi) this.#o.pubblica(stato.chat, { tipo: "permesso-deciso", idPermesso, decisione: "negato" });
+    for (const idDomande of stato.domande) this.#o.pubblica(stato.chat, { tipo: "domande-chiuse", idDomande, esito: "annullate" });
+    for (const idAzione of stato.azioniMostrate) this.#o.pubblica(stato.chat, { tipo: "azione-conclusa", idAzione, esito: "L'incarico è finito prima di quest'azione.", errore: true });
 
     const tipo: MisuraIncarico["esito"] = stato.scaduto ? "scaduto" : esito.interrotto === true ? "interrotto" : esito.riuscito ? "riuscito" : "non-riuscito";
     const nome = stato.modelloVero !== undefined && stato.modelloVero !== stato.impostazioni.modello ? `${stato.nome}, cioè ${stato.modelloVero}` : stato.nome;
@@ -469,11 +502,13 @@ export class Incarichi {
       riassunto: `${comeFinito[0]?.toUpperCase()}${comeFinito.slice(1)} da ${nome} in ${durataInParole(esito.durataMs)}${token === undefined ? "" : `; token: ${token}`}.`,
     };
     const { ultimoStrumento: _, ...finita } = stato.attivita;
-    const finiti = [...(this.#finiti.get(stato.idProgetto) ?? []), finita];
-    for (const tolta of finiti.splice(0, Math.max(0, finiti.length - ATTIVITA_FINITE_TENUTE))) this.#uscite.delete(tolta.id);
+    const problema = esito.errore ?? stato.ultimoErrore;
+    this.#riga(stato, tipo === "non-riuscito" && problema ? problema : comeFinito, tipo === "non-riuscito");
+    const finiti = [...(this.#finiti.get(stato.idProgetto) ?? []), { chat: stato.chat, attivita: finita }];
+    for (const tolta of finiti.splice(0, Math.max(0, finiti.length - ATTIVITA_FINITE_TENUTE))) this.#uscite.delete(tolta.attivita.id);
     this.#finiti.set(stato.idProgetto, finiti);
     this.#uscite.set(finita.id, stato.trascrizione.join("\n\n"));
-    this.#o.attivitaCambiate(stato.idProgetto);
+    this.#o.attivitaCambiate(stato.chat);
 
     const misura: MisuraIncarico = {
       quando: new Date().toISOString(),
@@ -526,6 +561,18 @@ export class Incarichi {
 /** Il nome di uno strumento senza il prefisso dei server MCP. */
 function nomeBreve(strumento: string): string {
   return strumento.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "");
+}
+
+const ETICHETTE_FILE = new Map([["Read", "Lettura"], ["Write", "Scrittura"], ["Edit", "Modifica"]]);
+
+/** Niente argomenti generici, comandi, contenuti dei file o uscite nel diario. */
+function descriviAzione(strumento: string, ingresso: unknown): string {
+  const etichetta = ETICHETTE_FILE.get(strumento);
+  if (!etichetta || !ingresso || typeof ingresso !== "object" || !("file_path" in ingresso)) {
+    return strumento === "Bash" ? "Comando" : nomeBreve(strumento);
+  }
+  const file = typeof ingresso.file_path === "string" ? ingresso.file_path.split(/[\\/]/).at(-1) : undefined;
+  return file ? etichetta + " · " + file : etichetta;
 }
 
 function primaRiga(testo: string): string {
