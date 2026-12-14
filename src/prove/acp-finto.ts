@@ -34,6 +34,13 @@ async function prompt(id: unknown, sessionId: string, testo: string): Promise<vo
   sessioni.get(sessionId)?.push(testo);
   cancellato = false;
   aggiorna(sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Penso." } });
+  if (testo === "simula quota") {
+    for (const text of ["⚠ Individual quota reached. ", "Please upgrade your subscription to increase your limits. Resets in 23h12m55s."]) {
+      aggiorna(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+    }
+    scrivi({ id, result: { stopReason: "end_turn" } });
+    return;
+  }
   if (testo.includes("comando")) {
     const chiamata = { toolCallId: "c1", name: "run_command", kind: "execute", title: "ls", rawInput: { CommandLine: "ls -la", toolSummary: "Elenca" } };
     aggiorna(sessionId, { sessionUpdate: "tool_call", ...chiamata, status: "pending" });

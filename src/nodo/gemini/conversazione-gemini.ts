@@ -407,7 +407,15 @@ export class ConversazioneGemini implements PortaConversazione {
     this.#domande.annullaTutte();
     this.#fineDelTurno.abort();
     this.#fineDelTurno = new AbortController();
-    for (const evento of this.#traduzione.chiudi()) this.#cfg.alEvento(evento);
+    for (const evento of this.#traduzione.chiudi()) {
+      // Antigravity può chiudere con end_turn anche quando restituisce soltanto
+      // l'avviso di quota. Una citazione in una risposta normale non è un errore.
+      if (motivo === "end_turn" && evento.tipo === "testo-concluso") {
+        const quota = /^⚠️?\s*Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in ((?:\d+[hms]\s*){1,3})\.?$/.exec(evento.testo.trim());
+        if (quota) errore = `Gemini ha esaurito la quota individuale. Ripristino indicato fra ${quota[1]?.trim()}.`;
+      }
+      this.#cfg.alEvento(evento);
+    }
     const interrotto = motivo === "cancelled";
     const riuscito = errore === undefined && (motivo === "end_turn" || interrotto || motivo === "max_turn_requests" || motivo === "max_tokens");
     if (errore !== undefined) this.#cfg.alEvento({ tipo: "errore", messaggio: errore });

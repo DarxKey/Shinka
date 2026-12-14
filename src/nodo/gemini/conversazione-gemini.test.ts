@@ -158,3 +158,15 @@ test("le domande di Gemini compaiono nella scheda di Shinka, e la risposta torna
   await finche(() => conclusi(eventi) === 2, "il secondo turno finisce");
   assert.match(testi(eventi).at(-1) ?? "", /"content":\{"q1_other":"Verde, grazie"\}/);
 });
+
+test("l'avviso finale di quota di Gemini fa fallire il turno, una citazione no", async (t) => {
+  const { conversazione, eventi } = apri(t);
+  conversazione.invia("simula quota");
+  await finche(() => conclusi(eventi) === 1, "arriva l'avviso");
+  const esito = eventi.find((e) => e.tipo === "turno-concluso");
+  assert.equal(esito?.riuscito, false);
+  assert.match(esito?.errore ?? "", /quota individuale.*23h12m55s/);
+  conversazione.invia("Spiega " + testi(eventi)[0]);
+  await finche(() => conclusi(eventi) === 2, "seconda risposta");
+  assert.equal(eventi.filter((e) => e.tipo === "turno-concluso").at(-1)?.riuscito, true);
+});
