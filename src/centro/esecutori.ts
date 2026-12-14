@@ -12,7 +12,7 @@ import type { ConfigurazioneConversazione } from "../nodo/conversazione.ts";
 import { apriConversazione, motorePredefinito } from "../nodo/motore.ts";
 import { soloLeScelte, type FonteEstensioni } from "../nodo/estensioni.ts";
 import { preparaProgetto } from "../nodo/preparazione.ts";
-import { soloIModelliScelti, type FonteModelliLocali } from "../nodo/modelli-locali.ts";
+import type { FonteModelliLocali } from "../nodo/modelli-locali.ts";
 import { DURATA_PREPARAZIONE_MS, type EsitoPreparazione, type PreparazioneDelProgetto } from "../protocollo/avvio-progetto.ts";
 import { configurazioneDiProgetto } from "../nodo/profili.ts";
 import { eIncarico } from "../protocollo/incarichi.ts";
@@ -185,10 +185,8 @@ export class EsecutoreLocale implements Esecutore {
         ...(estensioni === undefined ? {} : { estensioni }),
         ...(diShinka?.(idConversazione) === true ? { sviluppoDiShinka: true } : {}),
         ...(eIncarico(idConversazione) ? { incarico: true } : {}),
-        // I modelli locali seguono le estensioni scelte per il progetto, come gli strumenti.
-        ...(this.#servizi.modelliLocali === undefined
-          ? {}
-          : { modelliLocali: scelte === undefined ? this.#servizi.modelliLocali : soloIModelliScelti(this.#servizi.modelliLocali, scelte) }),
+        // La scelta delle estensioni riguarda gli strumenti. Il catalogo è dell'ambiente (ADR 0072).
+        ...(this.#servizi.modelliLocali && { modelliLocali: this.#servizi.modelliLocali }),
         ...(this.#servizi.cartellaModifiche === undefined ? {} : { cartellaModifiche: join(this.#servizi.cartellaModifiche, nomeDiCartella(idConversazione)) }),
       }),
     );

@@ -26,7 +26,7 @@ import { adottaCartella, CartellaNonCreata, creaCartellaProgetto } from "./carte
 import type { ConfigurazioneConversazione } from "./conversazione.ts";
 import { apriConversazione } from "./motore.ts";
 import { eIncarico } from "../protocollo/incarichi.ts";
-import { soloIModelliScelti, type PresaDelModello } from "./modelli-locali.ts";
+import type { PresaDelModello } from "./modelli-locali.ts";
 import { configurazioneDiProgetto } from "./profili.ts";
 import { nomeDiCartella } from "../protocollo/modifiche.ts";
 import { EstensioniInAmbiente, soloLeScelte } from "./estensioni.ts";
@@ -725,9 +725,8 @@ export class LavoroDelNodo {
       ...(this.#contesto.browserDelPc === true ? { browserDelPc: true } : {}),
       ...(eIncarico(idConversazione) ? { incarico: true } : {}),
       ...(eNelBrowser(idConversazione) ? { nelBrowser: true } : {}),
-      ...(this.#estensioni === undefined
-        ? {}
-        : { modelliLocali: scelte === undefined ? this.#estensioni.modelliLocali : soloIModelliScelti(this.#estensioni.modelliLocali, () => scelte) }),
+      // Come al centro, il catalogo dei modelli è indipendente dalle estensioni del progetto.
+      ...(this.#estensioni && { modelliLocali: this.#estensioni.modelliLocali }),
       ...(this.#contesto.cartellaModifiche === undefined ? {} : { cartellaModifiche: join(this.#contesto.cartellaModifiche, nomeDiCartella(idConversazione)) }),
     });
     const apri =

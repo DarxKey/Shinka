@@ -5,6 +5,7 @@
 
 import { EstensioniInterfaccia } from "../centro/interfaccia.ts";
 import { ModelliLocali } from "../nodo/modelli-locali.ts";
+import { ModelliInRete, unisciModelli } from "../centro/modelli-in-rete.ts";
 import { PrimoAvvio } from "../centro/primo-avvio.ts";
 import { AccessiNegliAmbienti, type PortaAccessi } from "../centro/accessi.ts";
 import { ImpostazioniDellInstallazione } from "../centro/impostazioni-installazione.ts";
@@ -644,6 +645,9 @@ export async function allestisci(t: TestContext, opzioni: OpzioniBanco = {}): Pr
           ...(conEstensioni.attesaProvaMs === undefined ? {} : { attesaProvaMs: conEstensioni.attesaProvaMs }),
           ...(conEstensioni.attesaSguardoMs === undefined ? {} : { attesaSguardoMs: conEstensioni.attesaSguardoMs }),
         });
+  // Come nel centro vero, i progetti vedono anche i modelli condivisi dai nodi.
+  const modelliDelCentro = estensioniDelCentro && unisciModelli(estensioniDelCentro.modelliLocali,
+    new ModelliInRete({ modelli: () => estensioni?.modelliInRete() ?? [], ambienti, attesaMs: 20_000 }));
   const locale = new EsecutoreLocale(
     radiceProgetti,
     (configurazione) => {
@@ -655,7 +659,7 @@ export async function allestisci(t: TestContext, opzioni: OpzioniBanco = {}): Pr
       strumento: strumentoDiProgetto,
       cartellaSkill: skill.cartella,
       diShinka: (idProgetto) => progetti.trova(idProgetto)?.diShinka === true,
-      ...(estensioniDelCentro === undefined ? {} : { estensioni: estensioniDelCentro, modelliLocali: estensioniDelCentro.modelliLocali }),
+      ...(estensioniDelCentro && modelliDelCentro && { estensioni: estensioniDelCentro, modelliLocali: modelliDelCentro }),
       ...(opzioni.preparaProgetto === undefined ? {} : { preparaProgetto: opzioni.preparaProgetto }),
     },
   );

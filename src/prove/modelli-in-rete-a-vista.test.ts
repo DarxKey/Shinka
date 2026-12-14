@@ -54,7 +54,8 @@ test("un modello locale acceso su un nodo si mette in rete dalle Impostazioni, e
     ...(disponibile?.eseguibile === undefined ? {} : { executablePath: disponibile.eseguibile }),
   });
   t.after(() => browser.close());
-  const pagina = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  const contesto = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const pagina = await contesto.newPage();
   await pagina.goto(`${indirizzo}/`);
   await pagina.fill("#password", PASSWORD);
   await pagina.click('button[type="submit"]');
@@ -82,6 +83,40 @@ test("un modello locale acceso su un nodo si mette in rete dalle Impostazioni, e
   assert.ok(chiave.length >= 16);
   assert.equal((await pagina.content()).includes(chiave), false);
   if (process.env.SHINKA_PROVA_IMMAGINI !== undefined) await pagina.screenshot({ path: join(process.env.SHINKA_PROVA_IMMAGINI, "modello-in-rete.png"), fullPage: true });
+
+  // Il progetto non ha estensioni. Sia la guida sia il routing offrono il modello condiviso.
+  const progetto = await banco.lavori.crea("Routing", "centro", "Prova", undefined, undefined, undefined, { estensioni: [] });
+  const chat = await contesto.newPage();
+  chat.setDefaultTimeout(10_000);
+  await chat.goto(`${indirizzo}/#/progetti/${progetto.id}`);
+  await chat.getByRole("heading", { name: "Routing" }).waitFor();
+  await finche(() => banco.conversazioniLocali.length === 1, "parte la guida");
+  const guida = banco.conversazioniLocali[0]!;
+  const locali = guida.configurazione?.modelliLocali?.modelli();
+  assert.ok(locali?.length);
+  guida.emetti({
+    tipo: "stato",
+    stato: {
+      modelli: [
+        { motore: "claude", valore: "opus", nome: "Opus", descrizione: "" },
+        ...locali,
+        { motore: "codex", valore: "gpt", nome: "GPT", descrizione: "" },
+      ],
+    },
+  });
+  const voce = chat.locator('select[aria-label="Modello"] option[value="claude:locale:qwen"]');
+  await voce.waitFor({ state: "attached" });
+  assert.match(await voce.innerText(), /qwen-prova.*PC Windows/);
+  await chat.locator(".menu-sessione > summary").click();
+  const chi = chat.locator(".scheda-sessione .chi-implementa");
+  await chi.getByRole("button", { name: "Scegli chi implementa" }).click();
+  await chi.getByLabel("Routing automatico per incarico").check();
+  await chi.getByLabel("Modello di chi implementa semplice").selectOption("claude:locale:qwen");
+  if (process.env.SHINKA_PROVA_IMMAGINI !== undefined) await chat.screenshot({ path: join(process.env.SHINKA_PROVA_IMMAGINI, "routing-locale.png") });
+  await chi.getByRole("button", { name: "Salva" }).click();
+  await chi.getByText("Routing automatico", { exact: true }).waitFor();
+  assert.equal(banco.lavori.chiImplementa(progetto.id)?.routing?.semplice.modello, "locale:qwen");
+  await chat.close();
 
   await casella.click();
   await finche(() => estensioni.modelliInRete().length === 0, "il modello esce dalla rete");

@@ -40,28 +40,11 @@ export interface PresaDelModello {
   lascia(): void;
 }
 
-/** Ciò che una conversazione vede dei modelli locali del suo ambiente: quelli del suo progetto. */
+/** I modelli locali disponibili per le conversazioni dell'ambiente. */
 export interface FonteModelliLocali {
   modelli(): ModelloDisponibile[];
   /** `chi` è la cartella del progetto che lo prende: la pagina dei processi mostra il server anche lì. */
   prendi(modello: string, impegno?: Impegno, chi?: string): PresaDelModello | { motivo: string };
-}
-
-/**
- * Solo i modelli locali delle estensioni scelte per il progetto, chieste ogni volta: senza una scelta,
- * tutti quelli accesi nell'ambiente.
- */
-export function soloIModelliScelti(fonte: FonteModelliLocali, scelte: () => readonly string[] | undefined): FonteModelliLocali {
-  const scelto = (valore: string): boolean => {
-    const elenco = scelte();
-    const nome = estensioneDelModello(valore);
-    return elenco === undefined || (nome !== undefined && elenco.includes(nome));
-  };
-  return {
-    modelli: () => fonte.modelli().filter((voce) => scelto(voce.valore)),
-    prendi: (modello, impegno, chi) =>
-      scelto(modello) ? fonte.prendi(modello, impegno, chi) : { motivo: `Il modello locale "${estensioneDelModello(modello) ?? modello}" non è tra le estensioni scelte per questo progetto.` },
-  };
 }
 
 /** Come si fa partire il server. Nei test, uno finto. */

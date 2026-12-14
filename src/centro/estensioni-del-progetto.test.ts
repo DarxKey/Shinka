@@ -1,13 +1,14 @@
 /**
  * Le estensioni di un progetto si cambiano anche a progetto avviato: la conversazione riparte con
- * quelle nuove appena è ferma, e un modello locale spento per il progetto non si offre.
+ * quelle nuove appena è ferma, e i modelli restano quelli disponibili nell’ambiente.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { StatoEstensioniDelProgetto } from "../protocollo/progetti.ts";
-import { soloIModelliScelti, type FonteModelliLocali } from "../nodo/modelli-locali.ts";
-import { allestisci, finche, type Banco } from "../prove/banco.ts";
+import type { FonteModelliLocali } from "../nodo/modelli-locali.ts";
+import { EsecutoreLocale } from "./esecutori.ts";
+import { allestisci, ConversazioneFinta, finche, type Banco } from "../prove/banco.ts";
 import { COOKIE_SESSIONE } from "./centro.ts";
 
 async function chiedi(banco: Banco, method: "GET" | "PUT", url: string, payload?: Record<string, unknown>) {
@@ -56,7 +57,7 @@ test("le estensioni di un progetto avviato si cambiano, e la conversazione ripar
   assert.deepEqual(Object.keys((await terza?.configurazione?.estensioni?.server())?.server ?? {}).sort(), ["mappe", "meteo"]);
 });
 
-test("un modello locale spento per il progetto non si offre e non si prende", () => {
+test("il progetto può scegliere e prendere i modelli locali anche se cambia o spegne le estensioni", () => {
   const presi: string[] = [];
   const tutti: FonteModelliLocali = {
     modelli: () => [
@@ -65,12 +66,20 @@ test("un modello locale spento per il progetto non si offre e non si prende", ()
     ],
     prendi: (modello) => (presi.push(modello), { motivo: "preso" }),
   };
-  let scelte: readonly string[] | undefined = ["meteo", "qwen"];
-  const delProgetto = soloIModelliScelti(tutti, () => scelte);
-  assert.deepEqual(delProgetto.modelli().map((voce) => voce.valore), ["locale:qwen"]);
-  assert.match((delProgetto.prendi("locale:altro") as { motivo: string }).motivo, /non è tra le estensioni scelte/);
-  delProgetto.prendi("locale:qwen");
+  let fonte: FonteModelliLocali | undefined;
+  const esecutore = new EsecutoreLocale(".", (cfg) => {
+    fonte = cfg.modelliLocali;
+    return new ConversazioneFinta(cfg);
+  }, { modelliLocali: tutti });
+  let scelte: string[] | undefined = ["meteo"];
+  const chat = esecutore.apriConversazione("prova", ".", () => undefined, () => ({ permessi: "chiedi" }), () => {}, () => {}, () => scelte);
+  assert.ok(fonte);
+  assert.deepEqual(fonte.modelli(), tutti.modelli());
+  scelte = [];
+  fonte.prendi("locale:qwen");
   assert.deepEqual(presi, ["locale:qwen"]);
+  assert.deepEqual(fonte.modelli(), tutti.modelli());
   scelte = undefined;
-  assert.equal(delProgetto.modelli().length, 2);
+  assert.deepEqual(fonte.modelli(), tutti.modelli());
+  chat.chiudi();
 });

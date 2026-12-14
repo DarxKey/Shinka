@@ -11,8 +11,8 @@ import { test } from "node:test";
 import { argomentiInRete, type FonteModelliLocali, type PresaDelModello } from "../nodo/modelli-locali.ts";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { allestisci, avviaNodoAccettato, ID_NODO } from "../prove/banco.ts";
-import { ModelliInRete, unisciModelli } from "./modelli-in-rete.ts";
+import { allestisci, avviaNodoAccettato, finche, ID_NODO } from "../prove/banco.ts";
+import { unisciModelli } from "./modelli-in-rete.ts";
 
 async function portaLibera(): Promise<number> {
   const server = createServer();
@@ -69,7 +69,7 @@ test("un modello acceso su un nodo e messo in rete lo usa il centro, con la sua 
   const banco = await allestisci(t, { estensioni: {} });
   const estensioni = banco.estensioni;
   assert.ok(estensioni !== undefined);
-  await avviaNodoAccettato(t, banco);
+  const nodo = await avviaNodoAccettato(t, banco);
   const porta = await portaLibera();
   const programma = join(banco.cartella, "server-del-modello.cjs");
   await writeFile(programma, PROGRAMMA);
@@ -95,7 +95,14 @@ test("un modello acceso su un nodo e messo in rete lo usa il centro, con la sua 
   assert.equal(accesa?.stato, "accesa", JSON.stringify(accesa));
   const id = estensioni.stato().estensioni[0]?.id ?? "";
 
-  const inRete = new ModelliInRete({ modelli: () => estensioni.modelliInRete(), ambienti: banco.ambienti, attesaMs: 20_000 });
+  // Una lista esplicita di estensioni non comprende mai i modelli (ADR 0072).
+  const progetto = await banco.lavori.crea("Routing", "centro", "Prova", undefined, undefined, undefined, {
+    estensioni: ["mappe"],
+    chiImplementa: { modello: "sonnet", routing: { semplice: { modello: "locale:qwen" }, complesso: { modello: "opus" } } },
+  });
+  await finche(() => banco.conversazioniLocali.length === 1, "parte la guida");
+  const inRete = banco.conversazioniLocali[0]?.configurazione?.modelliLocali;
+  assert.ok(inRete);
   // Finché non è in rete il centro non lo vede.
   assert.deepEqual(inRete.modelli(), []);
   assert.match(await estensioni.impostaInRete(id, ID_NODO, "127.0.0.1:80") ?? "", /senza porta/);
@@ -106,12 +113,27 @@ test("un modello acceso su un nodo e messo in rete lo usa il centro, con la sua 
   assert.ok(modello !== undefined && modello.chiave.length >= 16);
   assert.partialDeepStrictEqual(inRete.modelli(), [{ valore: "locale:qwen", nome: "qwen-prova (in rete, PC Windows)", impegni: ["medium", "xhigh"] }]);
 
+  await banco.lavori.crea("Sul nodo", ID_NODO, "Prova", undefined, undefined, undefined, { estensioni: [] });
+  await finche(() => nodo.conversazioni.length === 1, "parte la chat del nodo");
+  const sulNodo = nodo.conversazioni[0]?.configurazione?.modelliLocali;
+  assert.ok(sulNodo);
+  await finche(() => sulNodo.modelli().some((m) => m.valore === "locale:qwen"), "Qwen resta nel menu del nodo");
+
+  const fine = banco.lavori.affidaIncarico(progetto.id, { incarico: "Scrivi il README", criteri: "Testo breve" });
+  await finche(() => banco.conversazioniLocali.length === 2, "parte il profilo semplice");
+  const incarico = banco.conversazioniLocali[1];
+  const configurazione = incarico?.configurazione;
+  assert.equal(configurazione?.impostazioni.modello, "locale:qwen");
+  const fonte = configurazione?.modelliLocali;
+  assert.ok(fonte);
+  assert.deepEqual(fonte.modelli(), inRete.modelli());
+
   // Il nodo riceve la chiave con l'estensione: finché non l'ha ricevuta risponde che non è in rete.
   let presa: PresaDelModello | undefined;
   const scade = Date.now() + 20_000;
   while (presa === undefined) {
     assert.ok(Date.now() < scade, "il nodo accende il modello in rete");
-    const tentativo = inRete.prendi("locale:qwen", "xhigh");
+    const tentativo = fonte.prendi("locale:qwen", "xhigh");
     assert.ok(!("motivo" in tentativo), JSON.stringify(tentativo));
     try {
       await tentativo.pronto;
@@ -131,6 +153,8 @@ test("un modello acceso su un nodo e messo in rete lo usa il centro, con la sua 
   const senza = await fetch(`${presa.indirizzo}/v1/messages`, { method: "POST" });
   assert.equal(senza.status, 401);
   presa.lascia();
+  incarico?.emetti({ tipo: "turno-concluso", riuscito: true, durataMs: 50 });
+  assert.match((await fine).testo, /routing semplice/);
 
   // Tolto dalla rete, il centro non lo offre più e il nodo non lo accende per lui.
   assert.equal(await estensioni.impostaInRete(id, ID_NODO, undefined), undefined);

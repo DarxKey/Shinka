@@ -22,6 +22,7 @@ Il lavoro è in due pezzi. Questo ADR decide il primo, lo spostamento; il server
 
 ## Conseguenze
 
+- La scelta delle estensioni di un progetto filtra strumenti e plugin. Anche con l'elenco vuoto, la guida e chi implementa possono scegliere e usare i modelli dell'ambiente, compresi quelli condivisi con il centro (ADR 0053).
 - Le rotte per accendere, spegnere, togliere, mettere in rete e cambiare la risposta massima restano sotto `/api/estensioni/`: le usa la sezione nuova.
 - Un file di estensioni esportato da una versione precedente può contenere un modello locale: importato, viene proposto con la sua scheda come prima.
 - Il modulo non chiede variabili d'ambiente né più impegni: per quelli il modello si chiede alla Home.
