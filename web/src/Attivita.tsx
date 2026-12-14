@@ -3,9 +3,10 @@ import type { ChatInVista } from "../../src/protocollo/attivita-chat.ts";
 import { conversazioneDellaChat } from "../../src/protocollo/chat-parallele.ts";
 import { NOMI_MOTORI } from "../../src/protocollo/impostazioni.ts";
 import { baseDellaChatDellaHome, baseDelProgetto, leggiAttivitaChat } from "./api.ts";
+import { Affianca } from "./Affianca.tsx";
 import { Chat } from "./Chat.tsx";
 import { vaiA } from "./vista.ts";
-import { chiaveChat, fase, leggiScene, SFONDI, type Scena, type Sfondo } from "./scene.ts";
+import { chiaveChat, coppiaPrecedente, fase, leggiScene, MASSIMO_RIQUADRI, SFONDI, type Scena, type Sfondo } from "./scene.ts";
 
 const FASI = { attesa: "Aspettano te", lavoro: "In corso", verifica: "Da rivedere", fermo: "A riposo" };
 const ORDINE = Object.keys(FASI) as (keyof typeof FASI)[];
@@ -18,8 +19,8 @@ function salva(chiave: string, valore: string) {
   try { localStorage.setItem("shinka." + chiave, valore); } catch { /* Vale per la pagina aperta. */ }
 }
 
-export function useScena() {
-  const [scena, modifica] = useState<Scena>(() => leggiScene(leggi("scena"))[0] ?? { nome: "", sfondo: "lago", chat: [] });
+export function useScena(principale: string) {
+  const [scena, modifica] = useState<Scena>(() => leggiScene(leggi("scena"))[0] ?? { nome: "", sfondo: "lago", chat: coppiaPrecedente(leggi("affiancata"), principale) });
   return { scena, cambia: (nuova: Scena) => { modifica(nuova); salva("scena", JSON.stringify([nuova])); } };
 }
 
@@ -97,20 +98,20 @@ export function Attivita({ menu, griglia, scena, cambia, apri, allUscita }: Retu
       {menu}
       <div className="titoli"><h1>{griglia ? scena.nome || "Riquadri" : "Attività"}</h1></div>
       {!griglia && <input type="search" value={filtro} placeholder="Filtra attività" title="Cerca per chat, progetto, nodo o modello" aria-label="Filtra attività" onChange={(e) => filtra(e.target.value)} />}
-      <button className="mini" onClick={() => vaiA({ tipo: griglia ? "attivita" : "riquadri" })}>
-        {griglia ? "Scegli chat" : "Riquadri · " + aperte.length}
-      </button>
+      {griglia ? (aperte.length > 0 && <Affianca scena={scena} cambia={cambia} />) :
+        <button className="mini" onClick={() => vaiA({ tipo: "riquadri" })}>Riquadri · {aperte.length}</button>}
     </header>
     {errore && <p role="alert">Aggiornamento interrotto. Riprovo tra poco.</p>}
     {!chat && !errore && <p role="status">Carico le chat…</p>}
-    {chat && (!griglia || aperte.length === 0) && <div className="tavola">
+    {chat && !griglia && <div className="tavola">
       <div className="strumenti-scena">
-        <div><strong>{griglia ? "Scegli le chat da affiancare" : attesa ? "Hai " + attesa + (attesa === 1 ? " richiesta" : " richieste") : "Tutte le conversazioni"}</strong>
-          <div className="tenue">{aperte.length} di 4 riquadri · Aggiungi con +</div>
+        <div><strong>{attesa ? "Hai " + attesa + (attesa === 1 ? " richiesta" : " richieste") : "Tutte le conversazioni"}</strong>
+          <div className="tenue">{aperte.length} di {MASSIMO_RIQUADRI} riquadri · Aggiungi con +</div>
         </div>
         <Sfondi valore={scena.sfondo} cambia={sfondo} />
       </div>
       <div className="bacheca">
+        {!collocate.length && filtro.trim() && <p className="nessun-risultato">Nessuna attività trovata</p>}
         {ORDINE.map((colonna) => {
           const lista = collocate.filter((v) => v.colonna === colonna)
             .sort((a, b) => (b.voce.fine?.quando ?? b.voce.ultima ?? "").localeCompare(a.voce.fine?.quando ?? a.voce.ultima ?? ""));
@@ -121,10 +122,10 @@ export function Attivita({ menu, griglia, scena, cambia, apri, allUscita }: Retu
               const dentro = selezionate.includes(id);
               const quando = colonna === "lavoro" ? voce.ultima : voce.fine?.quando ?? voce.ultima;
               return <article className="carta-chat" key={id}>
-                <button className="apri-chat" onClick={() => apri(voce)}>
-                  <small>{voce.nome} · {voce.nodo}</small>
-                  <strong>{voce.titolo}</strong>
-                  <span>{nomeModello(voce)}</span>
+                <button className="apri-chat" onClick={() => apri(voce)} title={[voce.nome, voce.titolo, voce.nodo, nomeModello(voce)].join(" · ")}>
+                  <strong>{voce.nome}</strong>
+                  <span className="argomento-chat">{voce.titolo}</span>
+                  <small>{voce.nodo} · {nomeModello(voce)}</small>
                   {voce.passo && <span>Ora · {voce.passo}</span>}
                   {voce.incarico && <span>Incarico · {voce.incarico}</span>}
                   {!!voce.inSfondo && <span>In sfondo · {voce.inSfondo}</span>}
@@ -142,7 +143,7 @@ export function Attivita({ menu, griglia, scena, cambia, apri, allUscita }: Retu
                     segna({ ...viste, [id]: data });
                   }}>Visto</button>}
                   <button className="mini" aria-label={(dentro ? "Togli dai riquadri " : "Aggiungi ai riquadri ") + voce.titolo}
-                    aria-pressed={dentro} disabled={!dentro && aperte.length >= 4}
+                    aria-pressed={dentro} disabled={!dentro && aperte.length >= MASSIMO_RIQUADRI}
                     onClick={() => dentro ? togli(id) : metti([...selezionate, id])}>{dentro ? "✓" : "+"}</button>
                 </footer>
               </article>;
@@ -180,11 +181,17 @@ export function Attivita({ menu, griglia, scena, cambia, apri, allUscita }: Retu
       }}>Elimina scena</button>}
       {aperte.length < scena.chat.length && <span>Alcune chat non sono più aperte.</span>}
     </div>}
+    {chat && griglia && aperte.length === 0 && <div className="riquadri-vuoti">
+      <div className="anteprima-griglia" aria-hidden="true"><i /><i /><i /><i /></div>
+      <h2>Affianca le tue conversazioni</h2>
+      <p>Scegli fino a quattro chat della Home o dei progetti. Puoi salvare la disposizione come scena.</p>
+      <Affianca scena={scena} cambia={cambia} />
+    </div>}
     {griglia && aperte.length > 0 && <div className="riquadri" data-quanti={aperte.length}>
       {aperte.map((voce) => {
         const id = chiaveChat(voce);
         const base = voce.idProgetto ? baseDelProgetto(conversazioneDellaChat(voce.idProgetto, voce.numero)) : baseDellaChatDellaHome(voce.numero);
-        return <Chat key={id} base={base} menu={null} titolo={voce.titolo} sottotitolo={voce.nome + " · " + voce.nodo}
+        return <Chat key={id} base={base} menu={null} titolo={voce.nome} sottotitolo={voce.titolo + " · " + voce.nodo}
           segnaposto={"Scrivi a " + voce.titolo + "…"} seVuota="Scrivi un messaggio per iniziare." allUscita={allUscita}
           {...(voce.condizione === "ambiente-spento" ? { bloccata: "Nodo offline" } : {})}
           strumenti={<>

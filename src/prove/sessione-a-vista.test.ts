@@ -131,15 +131,20 @@ for (const [nome, larghezza] of [["largo", 1400], ["telefono", 390]] as const) {
 
     // La vista affiancata, solo sullo schermo largo: la Home accanto al progetto.
     if (larghezza >= 1100) {
-      await pagina.locator(".menu-affianca > summary").click();
-      await pagina.getByRole("button", { name: "Affianca Home" }).click();
-      const seconda = pagina.locator(".chat-affiancata");
+      await pagina.locator(".menu-affianca").click();
+      const selezione = pagina.getByRole("dialog", { name: "Scegli i riquadri" });
+      await selezione.getByRole("button", { name: /Videogioco/, pressed: true }).waitFor();
+      await selezione.getByRole("button", { name: /Home/, pressed: false }).click();
+      await fotografa("scelta-riquadri");
+      await selezione.getByRole("button", { name: "Apri riquadri" }).click();
+      const seconda = pagina.locator(".riquadri .chat").nth(1);
+      await pagina.locator('.viste-lavoro a[aria-current="page"]', { hasText: "Riquadri" }).waitFor();
       await seconda.getByRole("heading", { name: "Home" }).waitFor();
       await seconda.locator("form.scrittura textarea").fill("Ciao dalla vista affiancata");
       await seconda.locator("form.scrittura button[type=submit]").click();
       await finche(() => banco.home.inviati.includes("Ciao dalla vista affiancata"), "il messaggio arriva alla Home");
       await fotografa("affiancata");
-      await seconda.getByRole("button", { name: "Chiudi la conversazione affiancata" }).click();
+      await seconda.getByRole("button", { name: /Togli dai riquadri/ }).click();
       await seconda.waitFor({ state: "detached" });
     } else {
       assert.equal(await pagina.locator(".menu-affianca").isVisible(), false);

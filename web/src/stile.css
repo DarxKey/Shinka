@@ -5672,14 +5672,12 @@ button.chiudi-affianco {
 }
 
 /* La scheda della sessione, dalla testata. */
-.menu-sessione,
-.menu-affianca {
+.menu-sessione {
   position: relative;
   flex: none;
 }
 
-.menu-sessione > summary,
-.menu-affianca > summary {
+.menu-sessione > summary {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -5692,13 +5690,11 @@ button.chiudi-affianco {
   list-style: none;
 }
 
-.menu-sessione > summary::-webkit-details-marker,
-.menu-affianca > summary::-webkit-details-marker {
+.menu-sessione > summary::-webkit-details-marker {
   display: none;
 }
 
-.menu-sessione[open] > summary,
-.menu-affianca[open] > summary {
+.menu-sessione[open] > summary {
   background: var(--codice);
   color: var(--accento);
 }
@@ -5885,42 +5881,13 @@ button.chiudi-affianco {
   gap: var(--s-2);
 }
 
-/* Due conversazioni affiancate, sugli schermi larghi. */
-.due-chat {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-
-.chat-affiancata {
-  min-width: 0;
-  min-height: 0;
-  border-left: 1px solid var(--bordo);
-}
-
+/* La scorciatoia dei riquadri serve sugli schermi larghi: sul telefono Riquadri sta nella barra laterale. */
 @media (max-width: 1099px) {
-  .menu-affianca {
-    display: none;
-  }
-
-  .due-chat {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .chat-affiancata {
-    display: none;
-  }
+  button.menu-affianca { display: none; }
 }
 
 @media print {
-  .menu-sessione,
-  .menu-affianca,
-  .avviso-contesto,
-  .chat-affiancata {
-    display: none;
-  }
+  .menu-sessione, .menu-affianca, .avviso-contesto { display: none; }
 }
 
 /* Sul telefono la testata ha poco posto: terminale e anteprima si raggiungono dalle schede del pannello. */

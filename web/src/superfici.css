@@ -1,0 +1,160 @@
+/* Le superfici condivise fra accesso, conversazioni, pagine e pannelli.
+   I temi delle estensioni continuano a fornire colori e caratteri. */
+@media screen {
+  :root {
+    --linea: color-mix(in srgb, var(--testo) 11%, transparent);
+    --rilievo: 0 1px 3px #11192a08, 0 10px 32px #10192f0e;
+    --sospeso: 0 3px 8px #0816330d, 0 18px 50px #08163324;
+    --evidenza: color-mix(in srgb, var(--accento) 12%, var(--superficie));
+    --incavo: color-mix(in srgb, var(--testo) 4%, var(--superficie));
+    --raggio: 11px;
+  }
+  :where(button, summary, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--accento);
+    outline-offset: 2px;
+  }
+  :where(button, summary, a) { -webkit-tap-highlight-color: transparent; }
+  :where(.app, .laterale, dialog, .pannello, .palette) { scrollbar-color: var(--bordo) transparent; }
+  :where(.guscio, dialog) :where(input, select, textarea) { accent-color: var(--accento); }
+  :where(.schermata h1, .marchio)::before {
+    content: "";
+    display: inline-block;
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 30%;
+    background: url("/icona-piccola.svg") center/cover;
+    flex: none;
+  }
+
+  /* Ingresso e prima configurazione. Il modulo scorre anche con la tastiera aperta. */
+  #radice:has(> .schermata) {
+    overflow: auto;
+    background:
+      radial-gradient(ellipse at 12% 18%, color-mix(in srgb, var(--accento) 21%, transparent), transparent 60%),
+      radial-gradient(ellipse at 85% 90%, color-mix(in srgb, var(--bene) 16%, transparent), transparent 60%), var(--sfondo);
+  }
+  .schermata {
+    margin: max(20px, 12svh) auto 24px;
+    width: min(94%, 440px);
+    padding: clamp(22px, 5vw, 36px);
+    border-radius: 24px;
+    background: var(--superficie);
+    border: 1px solid var(--linea);
+    box-shadow: var(--sospeso);
+    overflow-wrap: anywhere;
+  }
+  .schermata h1 { display: flex; align-items: center; gap: 12px; letter-spacing: -.04em; }
+  .accesso input { min-width: 0; width: 100%; background: var(--incavo); }
+  .accesso button[type=submit] { background: var(--accento); color: var(--su-accento); font-weight: 650; min-height: 44px; margin-top: 6px; }
+
+  /* Navigazione. La griglia è riservata ai riquadri, le pagine hanno icone distinte. */
+  .guscio .marchio { justify-content: start; padding-inline: 8px; }
+  .marchio .vai-a { margin-left: auto; padding-inline: 5px; }
+  .icona-pagina { margin: 0 9px 0 0; vertical-align: -.2em; color: var(--tenue); }
+  .laterale .voce { border-radius: 10px; }
+  .laterale .voce.attuale, .voci-pagine button.voce.attuale {
+    color: var(--testo);
+    background: var(--evidenza);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accento) 22%, transparent);
+  }
+  .laterale .voce.attuale .nome { font-weight: 650; }
+  .laterale .voce.attuale .icona-pagina { color: var(--accento); }
+  .laterale .voce:hover:not(.attuale), .guscio button.discreto:not(:disabled):hover { background: var(--incavo); }
+  .laterale .cerca-laterale input, .laterale .scelte-progetti select {
+    border: 1px solid var(--linea);
+    background: var(--incavo);
+    border-radius: 10px;
+  }
+  .laterale .testa-progetti h2, .laterale .titolo-gruppo { letter-spacing: .065em; font-weight: 650; }
+  .laterale .nuovo-progetto { color: var(--accento); background: var(--evidenza); border-radius: 9px; }
+  .guscio .piede { border-color: var(--linea); }
+  .app > .testata, .guscio .affianco-testata, .guscio .schede-chat {
+    background: var(--vetro);
+    border-color: var(--linea);
+  }
+  .testata h1 { letter-spacing: -.025em; font-weight: 660; }
+  .guscio .testata :is(summary, button.icona):hover { background-color: var(--incavo); color: var(--accento); }
+  .guscio .schede-chat { padding-block: 5px; }
+  .guscio .scheda-chat[aria-current="true"], .guscio button.scheda[aria-selected="true"],
+  .guscio .scheda-terminale.attiva { background: var(--evidenza); border-radius: 9px; }
+  .guscio .scheda-chat[aria-current="true"] button.nome-scheda, .guscio button.scheda[aria-selected="true"] { color: var(--accento); }
+
+  /* Pagine interne. Le superfici del testo rimangono leggibili su tutti gli sfondi. */
+  .app.pagina, .app.pagina-estensione { background: color-mix(in srgb, var(--sfondo) 52%, transparent); }
+  .corpo-pagina { padding: clamp(12px, 2.4vw, 34px) clamp(10px, 2.4vw, 32px) calc(30px + env(safe-area-inset-bottom)); }
+  .colonna-pagina:not(.elaborato-in-pagina) {
+    max-width: 850px;
+    min-width: 0;
+    border: 1px solid var(--linea);
+    border-radius: 21px;
+    padding: clamp(14px, 2.4vw, 28px);
+    background: var(--vetro);
+    box-shadow: var(--rilievo);
+  }
+  .colonna-pagina > :first-child { margin-block-start: 0; }
+  .colonna-pagina > :last-child { margin-block-end: 0; }
+  .pagina .titolo-sezione {
+    font-size: .96rem;
+    color: var(--testo);
+    text-transform: none;
+    letter-spacing: -.012em;
+    font-weight: 660;
+  }
+  .pagina :is(.voce-memoria, .scheda-skill, .scheda-programmato, .accesso-motore, .scheda-estensione, .benvenuto) {
+    border-radius: 14px;
+    border-color: var(--linea);
+  }
+  .pagina .sezione-pagina { border-color: var(--linea); }
+  .pagina :is(.sezione-pagina, .scheda-estensione) summary:hover { color: var(--accento); }
+  .pagina :where(input:not([type=checkbox],[type=radio],[type=range],[type=file]), textarea, select),
+  .affianco :where(select, input[type=search]), .scheda-sessione :where(input[type=text],select) {
+    background-color: var(--incavo);
+    border-color: var(--linea);
+    border-radius: 9px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .pagina :is(input, select, textarea):focus-visible { border-color: var(--accento); }
+  .pagina .risultati-cerca a { border-radius: 12px; }
+  .pagina .risultati-cerca a:hover { background: var(--evidenza); }
+
+  /* Azioni, codice, composizione e strumenti accanto alla chat. */
+  .guscio .turno-chat { box-shadow: var(--rilievo); }
+  .turno-chat :is(.riga.proposta, .riga.azione, .riga.diario-incarico, .blocco-codice, .riquadro-cifre, .cose-da-fare) { border-radius: 13px; }
+  .turno-chat .riga.azione:not(.attesa) { background: var(--incavo); border-color: var(--linea); }
+  .turno-chat .riga.azione summary { padding-block: 8px; }
+  .turno-chat .stato-turno { border-top: 1px solid var(--linea); padding-top: 10px; }
+  .turno-chat .fumetto { border-radius: 16px 16px 5px 16px; }
+  .chat > form.scrittura { box-shadow: var(--rilievo); }
+  .chat > form.scrittura .campo textarea { background: var(--incavo); }
+  .chat > form.scrittura:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento) 10%, transparent), var(--rilievo); }
+  .guscio .affianco { background: var(--vetro); border-color: var(--linea); }
+  .affianco :is(.schede, .schede-terminali) { border-radius: 12px; }
+  .affianco-corpo.scorrevole { background: var(--incavo); }
+  .affianco :is(.pannello-file, .pannello-modifiche, .pannello-processi) { border-radius: 14px; }
+  .guscio :is(.voci-pagine, .voci-esporta, .scheda-sessione, .palette, .menu-comandi, .flottante-pannello, .pannello) {
+    background-color: var(--superficie);
+    border-color: var(--linea);
+    border-radius: 16px;
+    box-shadow: var(--sospeso);
+  }
+  .guscio .pannello { border-start-end-radius: 0; }
+  .guscio .palette li { border-radius: 10px; }
+  .guscio .palette li.scelto { background: var(--evidenza); }
+  .guscio .scheda-sessione section { border-color: var(--linea); }
+  .guscio .scheda-sessione .attivita { border-radius: 12px; }
+  .guscio .velo-palette { backdrop-filter: blur(6px); }
+  .guscio .riquadri .chat { border: 1px solid var(--linea); box-shadow: var(--rilievo); }
+  .guscio .barra-scene { border-color: var(--linea); }
+  .guscio .riquadri .chat .titoli { min-width: 0; }
+  .riquadri .testata h1 { font-size: .98rem; }
+  .riquadri .testata .sottotitolo { font-size: var(--t-piccolo); }
+  @media (max-width: 600px) {
+    .colonna-pagina:not(.elaborato-in-pagina) { padding: 12px; border-radius: 16px; }
+    .corpo-pagina { padding-inline: 6px; }
+    .scelta-riquadri input { font-size: 1rem; }
+  }
+  @media (forced-colors: active) {
+    .opzioni-riquadri button[aria-pressed=true], .viste-lavoro a[aria-current], .laterale .voce.attuale { outline: 2px solid Highlight; }
+  }
+}

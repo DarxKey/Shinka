@@ -10,11 +10,11 @@ import { PaginaSicurezza } from "./Sicurezza.tsx";
 import { PaginaNuovoProgetto } from "./NuovoProgetto.tsx";
 import { PaginaAmbiente } from "./Ambiente.tsx";
 import { Palette, type VocePalette } from "./Palette.tsx";
-import { leggiAffiancata, MenuAffianca, scriviAffiancata, stessaConversazione, type Affiancata } from "./Affianca.tsx";
+import { Affianca } from "./Affianca.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { VoceProgetto } from "../../src/protocollo/progetti.ts";
 import { PannelloAmbienti } from "./Ambienti.tsx";
-import { BASE_HOME, baseDellArgomento, baseDellaChatDellaHome, baseDelProgetto, esci, nuovoArgomento, riapriArgomento } from "./api.ts";
+import { baseDellArgomento, baseDellaChatDellaHome, baseDelProgetto, esci, nuovoArgomento, riapriArgomento } from "./api.ts";
 import { leggiChatScelta, PulsanteNuovaChat, SchedeDelleChat, scriviChatScelta } from "./ChatParallele.tsx";
 import { conversazioneDellaChat } from "../../src/protocollo/chat-parallele.ts";
 import { Chat, type ComandoChat, type ProprietaChat } from "./Chat.tsx";
@@ -136,12 +136,6 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
       }),
     [],
   );
-  // La conversazione affiancata, sugli schermi larghi: la scelta resta nel browser.
-  const [affiancata, setAffiancataQui] = useState<Affiancata | undefined>(leggiAffiancata);
-  const setAffiancata = useCallback((scelta: Affiancata | undefined) => {
-    setAffiancataQui(scelta);
-    scriviAffiancata(scelta);
-  }, []);
   // I turni in cui Claude ha cambiato dei file, come li ha visti la chat del progetto aperto.
   const [modifiche, setModifiche] = useState<{ idProgetto: string; turni: TurnoModificato[]; occupata: boolean; fileDeiComandi?: FileDeiComandi }>();
   const alleModifiche = useCallback(
@@ -293,12 +287,8 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
     </button>
   );
 
-  const menuAffianca =
-    vista.tipo === "home" || vista.tipo === "progetto" ? (
-      <MenuAffianca progetti={quadro.progetti?.progetti ?? []} attuale={vista} scelta={affiancata} allaScelta={setAffiancata} />
-    ) : undefined;
-
-  const paesaggio = useScena();
+  const paesaggio = useScena(vista.tipo === "progetto" ? vista.id : "home");
+  const menuAffianca = <Affianca {...paesaggio} corrente={{ progetto: vista.tipo === "progetto" ? vista.id : undefined, numero: numeroChat }} />;
   let contenuto: ReactNode;
   if (vista.tipo === "attivita" || vista.tipo === "riquadri") {
     contenuto = <Attivita menu={menu} griglia={vista.tipo === "riquadri"} {...paesaggio} allUscita={allUscita}
@@ -495,60 +485,6 @@ export function Guscio({ allUscita }: { allUscita: () => void }): ReactNode {
         </div>
       );
     }
-  }
-
-  // La seconda conversazione, accanto: solo per la Home e i progetti, e non mentre il pannello del progetto è aperto.
-  const pannelloQui = (vista.tipo === "progetto" && affianco?.idProgetto === vista.id) || (vista.tipo === "home" && terminaleHome);
-  let seconda: ReactNode;
-  if (affiancata !== undefined && (vista.tipo === "home" || vista.tipo === "progetto") && !stessaConversazione(affiancata, vista) && !pannelloQui) {
-    const chiudi = (
-      <button type="button" className="discreto icona" aria-label="Chiudi la conversazione affiancata" title="Chiudi la conversazione affiancata" onClick={() => setAffiancata(undefined)}>
-        ×
-      </button>
-    );
-    if (affiancata.tipo === "home") {
-      seconda = (
-        <Chat
-          key={`affiancata-${BASE_HOME}`}
-          base={BASE_HOME}
-          titolo="Home"
-          segnaposto="Scrivi alla Home…"
-          seVuota="La Home è ancora vuota."
-          menu={null}
-          strumenti={chiudi}
-          alApriElaborato={apriElaborato}
-          alApriProgetto={apriProgetto}
-          allUscita={allUscita}
-        />
-      );
-    } else {
-      const altro = quadro.progetti?.progetti.find((p) => p.id === affiancata.id);
-      if (altro !== undefined) {
-        seconda = (
-          <Chat
-            key={`affiancata-${altro.id}`}
-            base={baseDelProgetto(altro.id)}
-            titolo={altro.nome}
-            sottotitolo={`${altro.nomeAmbiente} · ${altro.cartella}`}
-            condizione={{ parola: condizioneInParole(altro.condizione), tono: TONI[altro.condizione] }}
-            segnaposto={`Scrivi a ${altro.nome}…`}
-            seVuota="Questa conversazione è ancora vuota."
-            {...(altro.condizione === "ambiente-spento" ? { bloccata: `L'ambiente «${altro.nomeAmbiente}» è spento.` } : {})}
-            menu={null}
-            strumenti={chiudi}
-            allUscita={allUscita}
-          />
-        );
-      }
-    }
-  }
-  if (seconda !== undefined) {
-    contenuto = (
-      <div className="due-chat">
-        {contenuto}
-        <div className="chat-affiancata">{seconda}</div>
-      </div>
-    );
   }
 
   return (

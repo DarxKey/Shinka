@@ -5,6 +5,7 @@ import { avviaAspetto } from "./aspetto.ts";
 import { avviaNotifiche } from "./notifiche.ts";
 import "./stile.css";
 import "./spazio.css";
+import "./superfici.css";
 
 // Il tema scelto dal proprietario vale prima del primo disegno.
 avviaAspetto();

@@ -1,3 +1,4 @@
+import { IconaRiquadri } from "./Affianca.tsx";
 import { BarraSinistra, pagineDelleEstensioni, useEtichette } from "./Interfaccia.tsx";
 
 /** Le etichette che le pagine delle estensioni mettono accanto a un progetto o a un argomento (ADR 0057). */
@@ -71,9 +72,9 @@ export function Laterale(proprieta: ProprietaLaterale): ReactNode {
       <div className="viste-lavoro">
         {(["attivita", "riquadri"] as const).map((tipo) =>
           <a key={tipo} href={frammentoDi({ tipo })} onClick={allaScelta} aria-current={vista.tipo === tipo ? "page" : undefined}>
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              {tipo === "attivita" ? <path d="M2 3h4v11H2zM8 3h4v15H8zM14 3h4v7h-4z" /> : <path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z" />}
-            </svg>
+            {tipo === "attivita" ? <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M2 3h4v11H2zM8 3h4v15H8zM14 3h4v7h-4z" />
+            </svg> : <IconaRiquadri />}
             {tipo === "attivita" ? "Attività" : "Riquadri"}
           </a>)}
       </div>
@@ -84,7 +85,7 @@ export function Laterale(proprieta: ProprietaLaterale): ReactNode {
         aria-current={vista.tipo === "home" ? "page" : undefined}
         onClick={allaScelta}
       >
-        <span className="nome">Home</span>
+        <span className="nome"><IconaPagina tipo="home" />Home</span>
         {/* Come per i progetti: si vede da qui se la Home lavora o se aspetta una risposta. */}
         {condizioneHome !== "fermo" && (
           <span className="dettaglio">
@@ -330,10 +331,7 @@ function MenuPagine({
         title="Ambienti, programmati, uso, memoria, skill, vault, impostazioni…"
       >
         <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
-          <rect x="3" y="3" width="5.5" height="5.5" rx="1.4" />
-          <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.4" />
-          <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.4" />
-          <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.4" />
+          <path d="M4 3h12v14H4zM7 7h6M7 10h6M7 13h3" strokeLinejoin="round" strokeLinecap="round" />
         </svg>
         {segnale && <span className="pallino" aria-hidden="true" />}
       </summary>
@@ -347,7 +345,7 @@ function MenuPagine({
             alClicAmbienti();
           }}
         >
-          <span className="nome">Ambienti</span>
+          <span className="nome"><IconaPagina tipo="ambiente" />Ambienti</span>
           {richieste > 0 ? (
             <span className="novita" aria-label={`${richieste} richieste di collegamento in attesa`}>
               {richieste === 1 ? "1 richiesta" : `${richieste} richieste`}
@@ -373,7 +371,7 @@ function MenuPagine({
                 allaScelta();
               }}
             >
-              <span className="nome">{pagina.nome}</span>
+              <span className="nome"><IconaPagina tipo={pagina.vista.tipo} />{pagina.nome}</span>
               {pagina.accanto}
             </a>
           );
@@ -529,4 +527,27 @@ function VoceProgettoLaterale({ progetto, attuale, allaScelta }: { progetto: Voc
       {errore !== undefined && <p className="errore">{errore}</p>}
     </div>
   );
+}
+
+const icone: Partial<Record<Vista["tipo"], string>> = {
+  home: "M3 9 10 3l7 6v8h-5v-5H8v5H3z",
+  ambiente: "M2 3h16v11H2zM10 14v3m-4 0h8",
+  programmati: "M3 5h14v12H3zM6 3v4m8-4v4M3 9h14m-11 4h3",
+  uso: "M3 3v14h14M7 13V9m4 4V5m4 8v-3",
+  archiviazione: "M2 4h16v4H2zM4 8v9h12V8m-8 4h4",
+  elaborati: "M4 2h8l4 4v12H4zM12 2v5h4M7 11h6m-6 3h4",
+  memoria: "M3 4q4-2 7 1 3-3 7-1v12q-4-2-7 1-3-3-7-1zM10 5v12",
+  skill: "m10 2 2 6 6 2-6 2-2 6-2-6-6-2 6-2z",
+  estensioni: "M3 4h5a2 2 0 0 1 4 0h4v5a2 2 0 0 1 0 4v4H3v-4a2 2 0 0 0 0-4z",
+  vault: "M4 8h12v10H4zM6 8V6a4 4 0 1 1 8 0v2m-4 4v2",
+  impostazioni: "M2 6h4m4 0h8M2 14h8m4 0h4M6 4h4v4H6zm4 8h4v4h-4z",
+  sicurezza: "M10 2 3 5v4q0 6 7 9 7-3 7-9V5zM7 10l2 2 4-5",
+  presentazione: "M2 3h16v11H2zm8 11v4m-3 0 3-4 3 4M8 6l4 2-4 3z",
+};
+
+function IconaPagina({ tipo }: { tipo: Vista["tipo"] }): ReactNode {
+  return <svg className="icona-pagina" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+    strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={icone[tipo] ?? "M3 3h14v14H3zM3 7h14"} />
+  </svg>;
 }

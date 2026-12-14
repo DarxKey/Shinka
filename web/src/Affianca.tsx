@@ -1,87 +1,83 @@
-/**
- * La vista affiancata: sugli schermi larghi una seconda conversazione, la Home o un progetto,
- * accanto a quella che si sta guardando. La scelta resta nel browser.
- */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ChatInVista } from "../../src/protocollo/attivita-chat.ts";
+import { leggiAttivitaChat } from "./api.ts";
+import { chiaveChat, MASSIMO_RIQUADRI, selezioneIniziale, type Scena } from "./scene.ts";
+import { vaiA } from "./vista.ts";
 
-import type { ReactNode } from "react";
-import type { VoceProgetto } from "../../src/protocollo/progetti.ts";
-
-export type Affiancata = { tipo: "home" } | { tipo: "progetto"; id: string };
-
-const CHIAVE = "shinka.affiancata";
-
-export function leggiAffiancata(): Affiancata | undefined {
-  try {
-    const letta = JSON.parse(window.localStorage.getItem(CHIAVE) ?? "null") as unknown;
-    if (typeof letta !== "object" || letta === null) return undefined;
-    const { tipo, id } = letta as Record<string, unknown>;
-    if (tipo === "home") return { tipo };
-    return tipo === "progetto" && typeof id === "string" ? { tipo, id } : undefined;
-  } catch {
-    return undefined;
-  }
+interface Proprieta {
+  scena: Scena;
+  cambia: (nuova: Scena) => void;
+  corrente?: { progetto: string | undefined; numero: number };
 }
 
-export function scriviAffiancata(affiancata: Affiancata | undefined): void {
-  try {
-    if (affiancata === undefined) window.localStorage.removeItem(CHIAVE);
-    else window.localStorage.setItem(CHIAVE, JSON.stringify(affiancata));
-  } catch {
-    // Senza memoria del browser la scelta vale finché la pagina resta aperta.
-  }
+export function IconaRiquadri(): ReactNode {
+  return <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    {[2, 12].flatMap((x) => [2, 12].map((y) => <rect key={x + "-" + y} x={x} y={y} width="6" height="6" rx="1.5" />))}
+  </svg>;
 }
 
-/** Vero se la conversazione affiancata è quella che si sta già guardando. */
-export function stessaConversazione(affiancata: Affiancata, vista: { tipo: string; id?: string }): boolean {
-  return affiancata.tipo === "home" ? vista.tipo === "home" : vista.tipo === "progetto" && vista.id === affiancata.id;
+/** La chat e la griglia aprono la stessa scelta. Annullare lascia la scena intatta. */
+export function Affianca(proprieta: Proprieta): ReactNode {
+  const [aperto, apri] = useState(false);
+  const etichetta = proprieta.corrente ? "Affianca un'altra conversazione in Riquadri" : "Scegli chat";
+  return <>
+    <button type="button" className={proprieta.corrente ? "menu-affianca discreto icona" : "mini scegli-chat"}
+      aria-label={etichetta} title={etichetta} aria-haspopup="dialog" onClick={() => apri(true)}>
+      <IconaRiquadri />{!proprieta.corrente && "Scegli chat"}
+    </button>
+    {aperto && <Scelta {...proprieta} chiudi={() => apri(false)} />}
+  </>;
 }
 
-/** Il menu nella testata per scegliere che cosa affiancare, o per smettere. Solo sugli schermi larghi. */
-export function MenuAffianca({
-  progetti,
-  attuale,
-  scelta,
-  allaScelta,
-}: {
-  progetti: readonly VoceProgetto[];
-  /** La conversazione che si sta guardando: non si affianca a sé stessa. */
-  attuale: { tipo: string; id?: string };
-  scelta: Affiancata | undefined;
-  allaScelta: (affiancata: Affiancata | undefined) => void;
-}): ReactNode {
-  const scegli = (evento: { currentTarget: HTMLElement }, affiancata: Affiancata | undefined): void => {
-    evento.currentTarget.closest("details")?.removeAttribute("open");
-    allaScelta(affiancata);
+function Scelta({ scena, cambia, corrente, chiudi }: Proprieta & { chiudi: () => void }): ReactNode {
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const [elenco, aggiorna] = useState<ChatInVista[]>();
+  const [scelte, scegli] = useState<string[]>([]);
+  const [filtro, filtra] = useState("");
+  const [errore, segnala] = useState(false);
+  // Fotografia all'apertura: un aggiornamento della bacheca non deve azzerare la scelta.
+  const iniziale = useRef({ scena, corrente });
+  useEffect(() => {
+    const finestra = dialogo.current!;
+    finestra.showModal();
+    let attivo = true;
+    void leggiAttivitaChat().then((chat) => {
+      if (!attivo) return;
+      aggiorna(chat);
+      scegli(selezioneIniziale(iniziale.current.scena, chat, iniziale.current.corrente));
+    }, () => { if (attivo) segnala(true); });
+    return () => { attivo = false; finestra.close(); };
+  }, []);
+  const visibili = elenco?.filter((v) => [v.nome, v.titolo, v.nodo].join(" ").toLowerCase().includes(filtro.trim().toLowerCase()));
+  const conferma = () => {
+    if (scelte.join("\n") !== scena.chat.join("\n")) cambia({ ...scena, nome: "", chat: scelte });
+    chiudi();
+    vaiA({ tipo: "riquadri" });
   };
-  const voci: { affiancata: Affiancata; nome: string }[] = [
-    { affiancata: { tipo: "home" as const }, nome: "Home" },
-    ...progetti.map((progetto) => ({ affiancata: { tipo: "progetto" as const, id: progetto.id }, nome: progetto.nome })),
-  ].filter((voce) => !stessaConversazione(voce.affiancata, attuale));
-  return (
-    <details className="menu-affianca">
-      <summary aria-label="Affianca un'altra conversazione" title="Affianca un'altra conversazione">
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-          <rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M10 3.5v13" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      </summary>
-      <div className="voci-esporta">
-        {voci.map((voce) => (
-          <button
-            key={voce.affiancata.tipo === "home" ? "home" : voce.affiancata.id}
-            type="button"
-            aria-pressed={scelta !== undefined && JSON.stringify(scelta) === JSON.stringify(voce.affiancata)}
-            onClick={(evento) => scegli(evento, voce.affiancata)}
-          >
-            Affianca {voce.nome}
-          </button>
-        ))}
-        {scelta !== undefined && (
-          <button type="button" onClick={(evento) => scegli(evento, undefined)}>
-            Una conversazione sola
-          </button>
-        )}
+  return <dialog className="scelta-riquadri" ref={dialogo} aria-label="Scegli i riquadri" onCancel={chiudi}
+    onClick={(e) => { if (e.target === e.currentTarget) chiudi(); }}>
+    <div>
+      <header><IconaRiquadri /><h2>Riquadri</h2><span aria-live="polite">{scelte.length} di {MASSIMO_RIQUADRI}</span></header>
+      <input autoFocus type="search" aria-label="Filtra chat" placeholder="Cerca progetto, chat o nodo" value={filtro} onChange={(e) => filtra(e.target.value)} />
+      <div className="opzioni-riquadri">
+        {errore ? <p role="alert">Non riesco a leggere le chat. Chiudi e riprova.</p> : !visibili ? <p>Carico le chat…</p> :
+          !visibili.length && <p>Nessuna chat trovata</p>}
+        {visibili?.map((voce) => {
+          const id = chiaveChat(voce);
+          const posto = scelte.indexOf(id);
+          return <button key={id} type="button" aria-pressed={posto >= 0}
+            disabled={posto < 0 && scelte.length >= MASSIMO_RIQUADRI}
+            onClick={() => scegli(posto < 0 ? [...scelte, id] : scelte.filter((s) => s !== id))}>
+            <span aria-hidden="true">{posto < 0 ? "+" : posto + 1}</span>
+            <strong>{voce.nome}</strong><small>{voce.nodo}</small>
+            <span>{voce.titolo}</span>
+          </button>;
+        })}
       </div>
-    </details>
-  );
+      <footer>
+        <button type="button" className="discreto" onClick={chiudi}>Annulla</button>
+        <button type="button" disabled={!scelte.length} onClick={conferma}>Apri riquadri</button>
+      </footer>
+    </div>
+  </dialog>;
 }
