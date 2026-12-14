@@ -233,6 +233,22 @@ export class LavoroDelNodo {
       case "lascia-modello":
         this.#lasciaDaFuori(comando.idPresa);
         return;
+      case "monitor-modello": {
+        const { idRichiesta, nome, istanza, dopo } = comando;
+        const modelli = this.#estensioni?.modelliLocali;
+        if (modelli === undefined) {
+          this.#contesto.riferisci({ tipo: "monitor-modello-esito", idRichiesta, motivo: "Questo ambiente non ha modelli locali." });
+          return;
+        }
+        void modelli
+          .lettura(nome, { ...(istanza === undefined ? {} : { istanza }), ...(dopo === undefined ? {} : { dopo }) })
+          .then(
+            (lettura) =>
+              this.#contesto.riferisci({ tipo: "monitor-modello-esito", idRichiesta, ...(lettura === undefined ? { motivo: `Il modello locale "${nome}" non è in questo ambiente.` } : { lettura }) }),
+            (errore: unknown) => this.#contesto.riferisci({ tipo: "monitor-modello-esito", idRichiesta, motivo: errore instanceof Error ? errore.message : String(errore) }),
+          );
+        return;
+      }
       case "ponte": {
         const ponte = this.#contesto.ponte;
         const { porta } = comando;

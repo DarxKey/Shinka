@@ -8,6 +8,7 @@
 
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import type { Impegno, ModelloDisponibile } from "../protocollo/impostazioni.ts";
+import { misureDaMetriche, RigheDelServer, type LetturaDelModello, type MisureDelModello, type StatoDelModello } from "../protocollo/monitor-modelli.ts";
 import {
   ATTESA_MODELLO_LOCALE_MS,
   MODELLO_LOCALE_FERMO_MS,
@@ -84,7 +85,29 @@ export interface OpzioniModelliLocali {
   misuraMs?: number;
   /** Quanto si aspetta che il server di prima sia uscito e la sua porta libera, prima di accenderne un altro. */
   chiusuraMs?: number;
+  /** Processore e memoria di un processo, per il monitor (ADR 0079); senza, non si dicono. */
+  misuraProcesso?: (pid: number) => Promise<{ cpu: number; memoria: number } | undefined>;
+  /** Come si chiede al server una sua pagina (metriche, slot), per il monitor. Nei test, una finta. */
+  chiediAlServer?: (porta: number, percorso: string, chiave?: string) => Promise<{ stato: number; testo: string } | undefined>;
 }
+
+/** Ciò che resta di un server finito male, finché non ne parte un altro: il monitor lo mostra. */
+interface FineDelServer {
+  istanza: string;
+  motivo: string;
+  righe?: RigheDelServer;
+}
+
+let istanze = 0;
+
+const chiediDavvero = async (porta: number, percorso: string, chiave?: string): Promise<{ stato: number; testo: string } | undefined> => {
+  try {
+    const risposta = await fetch(`http://127.0.0.1:${porta}${percorso}`, { signal: AbortSignal.timeout(1500), ...(chiave === undefined ? {} : { headers: { Authorization: `Bearer ${chiave}` } }) });
+    return { stato: risposta.status, testo: (await risposta.text()).slice(0, 200_000) };
+  } catch {
+    return undefined;
+  }
+};
 
 /** Quanto si aspetta che un server spento esca davvero e lasci la sua porta. */
 const CHIUSURA_MS = 15_000;
@@ -106,6 +129,12 @@ interface ServerAcceso {
   misura?: NodeJS.Timeout;
   vramPicco?: number;
   spento: boolean;
+  /** Cambia a ogni avvio: chi guarda la console ricomincia da capo (ADR 0079). */
+  istanza: string;
+  /** Le righe che il server ha scritto, ripulite, e ciò che se ne capisce; nulla se non lo ha acceso Shinka. */
+  righe?: RigheDelServer;
+  /** Com'è andato l'avvio. */
+  avvio: "attesa" | "pronto" | "errore";
 }
 
 const sondaVera: Sonda = async (porta) => {
@@ -189,6 +218,8 @@ export class ModelliLocali implements FonteModelliLocali {
    * porta sia uscito, anche se era di un'altra prova o di un altro impegno.
    */
   readonly #chiusure = new Map<number, Promise<void>>();
+  /** L'ultimo server finito male di ogni modello, finché non ne parte un altro. */
+  readonly #fini = new Map<string, FineDelServer>();
 
   constructor(opzioni: OpzioniModelliLocali = {}) {
     this.#o = opzioni;
@@ -320,7 +351,19 @@ export class ModelliLocali implements FonteModelliLocali {
   }
 
   #accendi(nome: string, definizione: DefinizioneModelloLocale, impegno: Impegno, chiave?: string): ServerAcceso {
-    const server: ServerAcceso = { definizione, impegno, pronto: Promise.resolve(), utenti: 0, chi: [], spento: false, ...(chiave === undefined ? {} : { chiave }) };
+    istanze += 1;
+    const server: ServerAcceso = {
+      definizione,
+      impegno,
+      pronto: Promise.resolve(),
+      utenti: 0,
+      chi: [],
+      spento: false,
+      istanza: `${Date.now().toString(36)}-${istanze}`,
+      avvio: "attesa",
+      ...(chiave === undefined ? {} : { chiave }),
+    };
+    this.#fini.delete(nome);
     const prima = this.#chiusure.get(definizione.porta);
     server.pronto = (async () => {
       // Il server di prima va lasciato uscire: finché risponde, quello nuovo lo scambierebbe per uno
@@ -334,9 +377,16 @@ export class ModelliLocali implements FonteModelliLocali {
       await this.#parti(server);
     })();
     // Chi non aspetta il server non deve vedere il suo rifiuto come un errore non raccolto.
-    server.pronto.catch(() => {
-      if (this.#server.get(nome) === server) this.#spegni(nome);
-    });
+    server.pronto.then(
+      () => {
+        server.avvio = "pronto";
+      },
+      (errore: unknown) => {
+        server.avvio = "errore";
+        this.#fini.set(nome, { istanza: server.istanza, motivo: errore instanceof Error ? errore.message : String(errore), ...(server.righe === undefined ? {} : { righe: server.righe }) });
+        if (this.#server.get(nome) === server) this.#spegni(nome);
+      },
+    );
     this.#server.set(nome, server);
     return server;
   }
@@ -359,9 +409,12 @@ export class ModelliLocali implements FonteModelliLocali {
       throw new Error(`Il server del modello non è partito: ${errore instanceof Error ? errore.message : String(errore)}`);
     }
     server.processo = processo;
+    const righe = new RigheDelServer(server.chiave === undefined ? [] : [server.chiave]);
+    server.righe = righe;
     let uscita = "";
     const tieni = (dati: Buffer | string): void => {
       uscita = (uscita + dati.toString()).slice(-4000);
+      righe.aggiungi(dati.toString());
     };
     processo.stdout?.on("data", tieni);
     processo.stderr?.on("data", tieni);
@@ -369,6 +422,11 @@ export class ModelliLocali implements FonteModelliLocali {
     processo.on("error", (errore) => (finito = errore.message));
     processo.on("exit", (codice) => {
       finito ??= `si è fermato (codice ${codice ?? "?"})`;
+      // Un server pronto che si ferma da solo, senza che Shinka lo spenga, è un errore da mostrare.
+      if (server.avvio === "pronto" && !server.spento) {
+        const nome = [...this.#server].find(([, uno]) => uno === server)?.[0];
+        if (nome !== undefined) this.#fini.set(nome, { istanza: server.istanza, motivo: `Il server ${finito}.`, righe });
+      }
       server.spento = true;
       if (server.misura !== undefined) clearInterval(server.misura);
     });
@@ -438,6 +496,95 @@ export class ModelliLocali implements FonteModelliLocali {
     return true;
   }
 
+  /**
+   * Che cosa fa il server di un modello, per il monitor (ADR 0079): stato, misure, processo e le
+   * righe dopo `dopo` dell'istanza `istanza`. Non accende nulla e non tiene acceso nulla: guarda
+   * soltanto, e chiede al server le sue pagine solo se è acceso.
+   */
+  async lettura(nome: string, opzioni: { istanza?: string; dopo?: number } = {}): Promise<LetturaDelModello | undefined> {
+    const acceso = this.#accese.find((una) => una.nome === nome);
+    const server = this.#server.get(nome);
+    const definizione = server?.definizione ?? acceso?.definizione;
+    if (definizione === undefined) return undefined;
+    const base = { nome, modello: definizione.modello, porta: definizione.porta };
+    const dalla = (righe: RigheDelServer | undefined, istanza: string, motivo?: string): LetturaDelModello["console"] => {
+      if (righe === undefined) return { disponibile: false, motivo: motivo ?? "Il server non l'ha acceso Shinka: le sue righe non si vedono.", righe: [], ultima: 0 };
+      const dopo = opzioni.istanza === istanza ? (opzioni.dopo ?? 0) : 0;
+      return { disponibile: true, righe: righe.dopo(dopo), ultima: righe.ultima };
+    };
+    if (server === undefined || server.spento) {
+      const fine = this.#fini.get(nome);
+      if (fine !== undefined) {
+        return { ...base, stato: "errore", dettaglio: fine.motivo, istanza: fine.istanza, misure: { fonti: [] }, console: dalla(fine.righe, fine.istanza, "Il server non ha scritto nulla.") };
+      }
+      // Spento per Shinka: se qualcuno risponde sulla porta, è acceso fuori da Shinka.
+      if (await (this.#o.sonda ?? sondaVera)(definizione.porta)) {
+        const misure = await this.#misureDalServer(definizione.porta, acceso?.chiave);
+        return { ...base, stato: misure.occupato ? (misure.misure.avanzamento !== undefined ? "prompt" : "generazione") : "pronto", esterno: true, misure: misure.misure, ...(misure.mancanti === undefined ? {} : { misureMancanti: misure.mancanti }), console: dalla(undefined, "") };
+      }
+      return { ...base, stato: acceso === undefined ? "non-acceso" : "spento", misure: { fonti: [] }, console: { disponibile: false, motivo: "Il server è spento: le righe arrivano quando parte.", righe: [], ultima: 0 } };
+    }
+    const lettura = server.righe?.lettura;
+    const pid = server.processo?.pid;
+    const processo = pid === undefined ? undefined : await this.#o.misuraProcesso?.(pid).catch(() => undefined);
+    const conProcesso = pid === undefined ? {} : { processo: { pid, ...(processo === undefined ? {} : processo) } };
+    const console = dalla(server.righe, server.istanza);
+    if (server.avvio === "attesa") {
+      return { ...base, stato: "avvio", ...(lettura?.stato === "caricamento" ? { dettaglio: "Carica il modello." } : {}), istanza: server.istanza, misure: { fonti: [] }, ...conProcesso, console };
+    }
+    const dalServer = await this.#misureDalServer(definizione.porta, server.chiave);
+    const dalleRighe = lettura?.misure ?? {};
+    const misure: MisureDelModello = { ...dalleRighe, ...dalServer.misure, fonti: [...dalServer.misure.fonti, ...(Object.keys(dalleRighe).length > 0 ? ["righe"] : [])] };
+    if (misure.contestoMassimo === undefined) misure.contestoMassimo = definizione.contesto;
+    let stato: StatoDelModello = "pronto";
+    if (lettura?.stato === "prompt" || lettura?.stato === "generazione") stato = lettura.stato;
+    else if (dalServer.occupato) stato = "generazione";
+    if (lettura?.stato === "pronto" && !dalServer.occupato) stato = "pronto";
+    return {
+      ...base,
+      stato,
+      ...(server.trovato === true ? { esterno: true as const } : {}),
+      istanza: server.istanza,
+      misure,
+      ...(dalServer.mancanti === undefined ? {} : { misureMancanti: dalServer.mancanti }),
+      ...conProcesso,
+      console,
+    };
+  }
+
+  /** Le metriche (con --metrics) e gli slot di llama-server: misure, se lavora, e che cosa manca. */
+  async #misureDalServer(porta: number, chiave?: string): Promise<{ misure: MisureDelModello; occupato: boolean; mancanti?: string }> {
+    const chiedi = this.#o.chiediAlServer ?? chiediDavvero;
+    const [metriche, slot] = await Promise.all([chiedi(porta, "/metrics", chiave), chiedi(porta, "/slots", chiave)]);
+    const misure: MisureDelModello = { fonti: [] };
+    let occupato = false;
+    const mancanti: string[] = [];
+    if (metriche?.stato === 200) {
+      Object.assign(misure, misureDaMetriche(metriche.testo));
+      misure.fonti.push("metriche");
+      occupato = (misure.richiesteInCorso ?? 0) > 0;
+    } else {
+      mancanti.push(metriche === undefined ? "il server non risponde alle metriche" : "metriche spente: llama-server le dà con --metrics");
+    }
+    if (slot?.stato === 200) {
+      try {
+        const letti = JSON.parse(slot.testo) as unknown;
+        if (Array.isArray(letti)) {
+          // Solo numeri e vero/falso: negli slot ci può essere il testo del prompt, che non esce di qui.
+          const elaborano = letti.filter((uno) => typeof uno === "object" && uno !== null && (uno as { is_processing?: unknown }).is_processing === true).length;
+          occupato ||= elaborano > 0;
+          misure.richiesteInCorso ??= elaborano;
+          const contesti = letti.map((uno) => (uno as { n_ctx?: unknown }).n_ctx).filter((valore): valore is number => typeof valore === "number");
+          if (contesti.length > 0) misure.contestoMassimo ??= Math.max(...contesti);
+          misure.fonti.push("slot");
+        }
+      } catch {
+        // Uno slot che non si legge non toglie le altre misure.
+      }
+    }
+    return { misure, occupato, ...(mancanti.length === 0 ? {} : { mancanti: mancanti.join("; ") }) };
+  }
+
   /** Vero se il server di quel modello è acceso adesso. Per le prove. */
   acceso(nome: string): boolean {
     return this.#server.has(nome);
@@ -471,4 +618,17 @@ export function argomentiInRete(argomenti: readonly string[], chiave: string): s
     restano.push(uno);
   }
   return [...restano, "--host", "0.0.0.0", "--api-key", chiave];
+}
+
+/**
+ * Processore e memoria del server di un modello, dai processi di Shinka (ADR 0079): letti al più
+ * ogni tre secondi, perché su Windows leggerli costa.
+ */
+export function misuraDaiProcessi(processi: { leggi(): Promise<readonly { pid: number; cpu: number; memoria: number }[]> }): (pid: number) => Promise<{ cpu: number; memoria: number } | undefined> {
+  let ultimo: { quando: number; elenco: Promise<readonly { pid: number; cpu: number; memoria: number }[]> } | undefined;
+  return async (pid) => {
+    if (ultimo === undefined || Date.now() - ultimo.quando > 3000) ultimo = { quando: Date.now(), elenco: processi.leggi().catch(() => []) };
+    const trovato = (await ultimo.elenco).find((uno) => uno.pid === pid);
+    return trovato === undefined ? undefined : { cpu: trovato.cpu, memoria: trovato.memoria };
+  };
 }

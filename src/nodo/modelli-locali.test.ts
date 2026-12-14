@@ -258,3 +258,73 @@ test("un server acceso da Shinka che si ferma da solo non si riusa", async (t) =
   assert.equal(finti.avviati[1]?.vivo, true);
   seconda.lascia();
 });
+
+/** Un llama-server finto che scrive le righe vere di llama-server: avvio, una richiesta, i tempi, e una riga con il testo di un prompt. */
+const PARLANTE = `
+const [porta] = process.argv.slice(-1);
+const scrivi = (riga) => process.stderr.write(riga + "\\n");
+scrivi("load_tensors: loading model tensors, this can take a while...");
+setTimeout(() => {
+  require("node:http").createServer((richiesta, risposta) => {
+    if (richiesta.url === "/slots") return risposta.end(JSON.stringify([{ id: 0, n_ctx: 98304, is_processing: true, prompt: "SEGRETO DEL PROMPT" }]));
+    if (richiesta.url === "/metrics") { risposta.statusCode = 501; return risposta.end("metrics disabled"); }
+    risposta.end(JSON.stringify({ status: "ok" }));
+  }).listen(Number(porta), "127.0.0.1", () => {
+    scrivi("main: server is listening on http://127.0.0.1:" + porta);
+    scrivi("slot update_slots: id  0 | task 0 | new prompt, n_ctx_slot = 98304, n_keep = 0, task.n_tokens = 1523");
+    scrivi("slot update_slots: id  0 | task 0 | prompt processing progress, n_tokens = 1024, batch.n_tokens = 1024, progress = 0.672357");
+    scrivi('request: {"messages":[{"role":"user","content":"SEGRETO DEL PROMPT"}]}');
+    scrivi("\\u001b[32mprompt eval time =     123.45 ms /  1523 tokens (    0.08 ms per token, 12337.00 tokens per second)\\u001b[0m");
+  });
+}, 300);
+`;
+
+test("il monitor legge stato, misure e righe del server senza accenderlo né tenerlo acceso; niente testo dei prompt (ADR 0079)", async (t) => {
+  const porta = await portaLibera();
+  const modelli = new ModelliLocali({ fermoMs: 200, passoMs: 50, vram: async () => undefined, misuraProcesso: async () => ({ cpu: 312.5, memoria: 2 * 1024 ** 3 }) });
+  t.after(() => modelli.chiudi());
+  modelli.imposta([estensione(definizione(porta, process.execPath, ["-e", PARLANTE, String(porta)]))]);
+
+  // Spento: guardarlo non lo accende.
+  const spento = await modelli.lettura("qwen");
+  assert.equal(spento?.stato, "spento");
+  assert.equal(modelli.acceso("qwen"), false);
+  assert.equal(await modelli.lettura("nessuno"), undefined);
+
+  const presa = modelli.prendi("locale:qwen");
+  assert.ok(!("motivo" in presa));
+  const inAvvio = await modelli.lettura("qwen");
+  assert.equal(inAvvio?.stato, "avvio");
+  await presa.pronto;
+  await finche(async () => (await modelli.lettura("qwen"))?.console.ultima === 5, "le righe arrivano");
+  const letta = (await modelli.lettura("qwen"))!;
+  assert.equal(letta.stato, "prompt");
+  assert.deepEqual(letta.misure, { contestoMassimo: 98304, contestoUsato: 1024, avanzamento: 0.672357, promptTokS: 12337, richiesteInCorso: 1, fonti: ["slot", "righe"] });
+  assert.match(letta.misureMancanti ?? "", /--metrics/);
+  assert.deepEqual(letta.processo, { pid: letta.processo?.pid, cpu: 312.5, memoria: 2 * 1024 ** 3 });
+  // La riga con il prompt non c'è, e i colori sono tolti; lo slot ha dato solo numeri.
+  assert.deepEqual(letta.console.righe.map((riga) => riga.testo.slice(0, 20)), ["load_tensors: loadin", "main: server is list", "slot update_slots: i", "slot update_slots: i", "prompt eval time =  "]);
+  assert.equal(JSON.stringify(letta).includes("SEGRETO"), false);
+  // Chi ha già letto riceve solo le righe nuove della stessa istanza; con un'istanza diversa, tutte.
+  assert.deepEqual((await modelli.lettura("qwen", { istanza: letta.istanza, dopo: letta.console.ultima }))?.console.righe, []);
+  assert.equal((await modelli.lettura("qwen", { istanza: "altra", dopo: 99 }))?.console.righe.length, 5);
+
+  // Lasciato, si spegne come sempre: il monitor non lo tiene acceso.
+  presa.lascia();
+  await finche(() => !modelli.acceso("qwen"), "il server si spegne");
+  assert.equal((await modelli.lettura("qwen"))?.stato, "spento");
+});
+
+test("un server che non parte resta come errore, con le sue righe, finché non ne parte un altro", async (t) => {
+  const porta = await portaLibera();
+  const modelli = new ModelliLocali({ passoMs: 50, attesaMs: 5000, vram: async () => undefined });
+  t.after(() => modelli.chiudi());
+  modelli.imposta([estensione(definizione(porta, process.execPath, ["-e", "console.error('error: failed to load model'); process.exit(1)"]))]);
+  const presa = modelli.prendi("locale:qwen");
+  assert.ok(!("motivo" in presa));
+  await assert.rejects(presa.pronto);
+  const letta = await modelli.lettura("qwen");
+  assert.equal(letta?.stato, "errore");
+  assert.match(letta?.dettaglio ?? "", /si è fermato/);
+  assert.deepEqual(letta?.console.righe.map((riga) => riga.testo), ["error: failed to load model"]);
+});

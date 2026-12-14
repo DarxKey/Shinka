@@ -5,7 +5,7 @@
  */
 
 import type { LavoriNelBrowser } from "./lavori-nel-browser.ts";
-import { riferimentoEstensioniInterfaccia } from "./riferimento-estensioni.ts";
+import { estensioniPronte, estensionePronta, riferimentoEstensioniInterfaccia } from "./riferimento-estensioni.ts";
 import { AMBITI, CLIENT_DELLE_ESTENSIONI, PARTI, POSTI } from "../protocollo/interfaccia.ts";
 import { leggiRichiestaInterfaccia } from "../protocollo/interfaccia.ts";
 import type { EstensioniInterfaccia } from "./interfaccia.ts";
@@ -1268,6 +1268,16 @@ function definizioniHome(opzioni: OpzioniStrumentiHome) {
                   .optional(),
               },
               async (argomenti) => azioni.proponiInterfaccia(argomenti),
+            ),
+            tool(
+              "proponi_estensione_pronta",
+              "Propone al proprietario un'estensione dell'interfaccia già scritta e provata, che sta in Shinka (l'elenco è in fondo a riferimento_estensioni_interfaccia): per esempio monitor-modelli-locali, la barra che segue il modello locale della conversazione. Mostra la scheda come proponi_estensione_interfaccia, ed entra solo se il proprietario conferma. Dopo averlo usato, rispondi con una frase sola.",
+              { nome: z.string().min(1).max(40).describe("Il nome dell'estensione pronta.") },
+              async ({ nome }) => {
+                const pronta = estensionePronta(nome);
+                if ("motivo" in pronta) return nonRiuscito(`${pronta.motivo} Le estensioni pronte sono: ${estensioniPronte().map((una) => una.nome).join(", ") || "nessuna"}.`);
+                return azioni.proponiInterfaccia(pronta);
+              },
             ),
             tool(
               "riferimento_estensioni_interfaccia",

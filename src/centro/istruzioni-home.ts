@@ -64,6 +64,7 @@ export const STRUMENTI_HOME_SENZA_RICHIESTA = [
   nostro("proponi_estensione"),
   nostro("elenca_estensioni"),
   nostro("proponi_estensione_interfaccia"),
+  nostro("proponi_estensione_pronta"),
   nostro("elenca_estensioni_interfaccia"),
   nostro("riferimento_estensioni_interfaccia"),
   nostro("chiedi_dove_lavorare"),

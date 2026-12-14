@@ -53,6 +53,7 @@ import { inBreve, versioneDi } from "../protocollo/versione.ts";
 import { preparaAggiornamento } from "./aggiornamento.ts";
 import { CollegamentoAlCentro, indirizzoDaFuori, indirizzoDelCollegamento } from "./collegamento.ts";
 import { EstensioniInAmbiente } from "./estensioni.ts";
+import { misuraDaiProcessi, ModelliLocali } from "./modelli-locali.ts";
 import { custodiaDelSegreto, leggiOCreaIdentita } from "./identita.ts";
 import { LavoroDelNodo } from "./lavoro.ts";
 import { LavoroOffline } from "./offline.ts";
@@ -205,7 +206,13 @@ try {
     // Le estensioni che il centro accende qui: i plugin stanno tra i dati del nodo, e nella
     // configurazione di Claude Code di questa macchina non si scrive nulla.
     estensioni: (chiavi, alCambio) => {
-      const inAmbiente = new EstensioniInAmbiente({ cartella: join(dati, "estensioni"), radiceProgetti: impostazioni.progetti, chiavi, alCambio });
+      const inAmbiente = new EstensioniInAmbiente({
+        cartella: join(dati, "estensioni"),
+        radiceProgetti: impostazioni.progetti,
+        chiavi,
+        alCambio,
+        modelliLocali: new ModelliLocali({ misuraProcesso: misuraDaiProcessi(processiDiShinka) }),
+      });
       // I server dei modelli locali sono di tutto l'ambiente: la pagina dei processi li mostra nei progetti che li usano.
       processiDiShinka.conGliUsi(() => inAmbiente.modelliLocali.usi());
       return inAmbiente;

@@ -88,6 +88,7 @@ Le pagine vedono le stesse API dell'interfaccia. Le più utili:
 | Gli eventi di un progetto, in diretta | `GET /api/progetti/:id/eventi` |
 | I file di un progetto | `GET /api/progetti/:id/file?percorso=…` e `GET /api/progetti/:id/file/contenuto?percorso=…` |
 | L'uso: token e limiti del piano | `GET /api/uso` |
+| Che cosa fanno i modelli locali di una conversazione (ADR 0079): stato del server, contesto, token al secondo, processo e ultime righe. Non accende nulla. `conversazione` è `home` o l'id di un progetto; `letto` è `nome:istanza:ultima` per modello, per avere solo le righe nuove | `GET /api/modelli-locali/monitor?conversazione=…&letto=…` |
 | Una skill per intero | `GET /api/skill/:nome` |
 | I lavori programmati | `GET /api/programmati` |
 | Un messaggio a un progetto (meglio `shinka.manda`) | `POST /api/progetti/:id/messaggi` |

@@ -76,6 +76,8 @@ import { LavoriNelBrowser } from "./lavori-nel-browser.ts";
 import { AccessiNegliAmbienti } from "./accessi.ts";
 import { ImpostazioniDellInstallazione } from "./impostazioni-installazione.ts";
 import { EstensioniInAmbiente } from "../nodo/estensioni.ts";
+import { misuraDaiProcessi, ModelliLocali } from "../nodo/modelli-locali.ts";
+import { MonitorDeiModelli } from "./monitor-modelli.ts";
 import { sistemaDiQuestaMacchina } from "../nodo/sistema.ts";
 import { Terminali } from "../nodo/terminali.ts";
 import { PORTA_ANTEPRIMA } from "../protocollo/anteprima.ts";
@@ -274,6 +276,7 @@ const registroAccessi = new RegistroAccessi({ file: join(dati, "accessi.jsonl") 
 // I processi che il centro accende nel suo ambiente (conversazioni, comandi, terminali, applicazioni).
 // I server dei modelli locali sono di tutto l'ambiente: la pagina dei processi li mostra nei progetti che li usano.
 const processiDelCentro = new ProcessiDiShinka({ usi: () => estensioniDelCentro.modelliLocali.usi() });
+const misuraDelCentro = misuraDaiProcessi(processiDelCentro);
 const risorse = new RisorseDegliAmbienti({
   ambienti,
   locale: new CampionatoreRisorse({ radiceProgetti, etichettaDiShinka: ETICHETTA_STACK, processiDiShinka: processiDelCentro }),
@@ -359,6 +362,8 @@ const elencoEstensioni = (): Estensioni => {
 const estensioniDelCentro = new EstensioniInAmbiente({
   cartella: join(dati, "estensioni"),
   radiceProgetti,
+  // Il monitor dei modelli locali (ADR 0079) misura il processo del server con i processi del centro.
+  modelliLocali: new ModelliLocali({ misuraProcesso: (pid) => misuraDelCentro(pid) }),
   chiavi: (nome) => estensioniNegliAmbienti.chiavi(nome, ID_AMBIENTE_DEL_CENTRO),
   alCambio: () => {
     home?.ricaricaEstensioni();
@@ -702,6 +707,18 @@ const centro = await creaCentro({
   ...(perINodi === undefined ? {} : { perINodi }),
   ...(sviluppo === undefined ? {} : { sviluppo }),
   terminali,
+  monitorModelli: new MonitorDeiModelli({
+    ambienti,
+    locale: estensioniDelCentro.modelliLocali,
+    estensioni: () => estensioni?.stato().estensioni ?? [],
+    home: () => statoHome.impostazioni,
+    progetto: (id) => {
+      const progetto = progetti.trova(id);
+      if (progetto === undefined) return undefined;
+      const chiImplementa = progetti.chiImplementa(id);
+      return { idAmbiente: progetto.idAmbiente, impostazioni: lavori.impostazioniInUso(id), ...(chiImplementa === undefined ? {} : { chiImplementa }) };
+    },
+  }),
   anteprime,
   ...(portaAnteprima === null ? {} : { applicazioni }),
   file,

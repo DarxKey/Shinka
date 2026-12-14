@@ -3,6 +3,7 @@
  * vede degli ambienti. Sono dati semplici, serializzabili in JSON.
  */
 
+import type { LetturaDelModello } from "./monitor-modelli.ts";
 import type { EsitoLetturaReddit } from "./reddit.ts";
 import type { StatoChrome } from "./browser-del-pc.ts";
 import type { Sigillo } from "./sigillo.ts";
@@ -106,6 +107,8 @@ export type RiferitoDalNodo =
   | { tipo: "amministratore-esito"; idRichiesta: string; attivo?: boolean; riparte?: boolean; motivo?: string }
   /** Il modello locale in rete chiesto dal centro risponde sulla sua porta, oppure perché no. */
   | { tipo: "modello-preso"; idPresa: string; porta?: number; motivo?: string }
+  /** Che cosa fa il server del modello chiesto; nulla se il modello qui non c'è. */
+  | { tipo: "monitor-modello-esito"; idRichiesta: string; lettura?: LetturaDelModello; motivo?: string }
   /** I modelli tra cui scegliere in questo ambiente, per la scheda di un progetto che nasce qui. */
   | { tipo: "modelli-esito"; idRichiesta: string; modelli: ModelloDisponibile[] }
   /** Com'è il ponte di questo nodo per le macchine che non vedono il centro (ADR 0058): aperto su una porta, chiuso, o perché non si è aperto. */
@@ -186,6 +189,8 @@ export type ComandoPerNodo =
   | { tipo: "prendi-modello"; idPresa: string; modello: string; impegno?: Impegno }
   /** La conversazione dell'altro ambiente ha finito con il modello: il server si spegne dopo il solito tempo. */
   | { tipo: "lascia-modello"; idPresa: string }
+  /** Che cosa fa il server di un modello locale, per il monitor (ADR 0079): le righe dopo `dopo` dell'istanza `istanza`. */
+  | { tipo: "monitor-modello"; idRichiesta: string; nome: string; istanza?: string; dopo?: number }
   /** Apre il ponte su questa porta, o lo chiude (ADR 0058). Il centro lo ridice a ogni collegamento. */
   | { tipo: "ponte"; porta: number | null }
   /**

@@ -642,6 +642,14 @@ export function leggiComando(campi: Record<string, unknown>): ComandoPerNodo | u
       const impegno = IMPEGNI.find((uno) => uno === campi.impegno);
       return { tipo: "prendi-modello", idPresa, modello, ...(impegno === undefined ? {} : { impegno }) };
     }
+    case "monitor-modello": {
+      const idRichiesta = testo("idRichiesta");
+      const nome = testo("nome");
+      if (idRichiesta === undefined || nome === undefined) return undefined;
+      const istanza = testo("istanza");
+      const dopo = typeof campi.dopo === "number" && Number.isInteger(campi.dopo) && campi.dopo >= 0 ? campi.dopo : undefined;
+      return { tipo: "monitor-modello", idRichiesta, nome, ...(istanza === undefined ? {} : { istanza }), ...(dopo === undefined ? {} : { dopo }) };
+    }
     case "lascia-modello": {
       const idPresa = testo("idPresa");
       return idPresa === undefined ? undefined : { tipo: "lascia-modello", idPresa };

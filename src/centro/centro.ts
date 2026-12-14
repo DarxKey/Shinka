@@ -108,6 +108,8 @@ import type { Proposte } from "./proposte.ts";
 import type { SviluppoDiShinka } from "./sviluppo.ts";
 import type { DefinizioneScritta, EsitoAccensione, Estensioni } from "./estensioni.ts";
 import { leggiEsitoProva, leggiEstensioniDellAmbiente, type DefinizioneEstensione } from "../protocollo/estensioni.ts";
+import { leggiLetturaDelModello } from "../protocollo/monitor-modelli.ts";
+import { leggiGiaLetto, type MonitorDeiModelli } from "./monitor-modelli.ts";
 import type { StatoHome } from "./stato-home.ts";
 import type { TerminaliDeiProgetti } from "./terminali.ts";
 import { ImmaginiEsterne } from "./immagini-esterne.ts";
@@ -349,6 +351,8 @@ export interface OpzioniCentro {
   posizione?: PosizioneDelProprietario;
   /** I terminali dei progetti. Se mancano, in questa installazione il terminale non c'è. */
   terminali?: TerminaliDeiProgetti;
+  /** Il monitor dei modelli locali (ADR 0079). Se manca, non c'è. */
+  monitorModelli?: MonitorDeiModelli;
   /** L'anteprima delle applicazioni dei progetti. Se manca, in questa installazione non c'è. */
   anteprime?: Anteprime;
   /** Le applicazioni dei progetti: avviarle e fermarle dal pulsante dell'anteprima. */
@@ -2527,6 +2531,18 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     return { interrotto: true };
   });
 
+  // Il monitor dei modelli locali (ADR 0079): che cosa fanno i modelli locali di una conversazione,
+  // la Home o un progetto. Solo lettura: non accende nulla. Lo chiede un'estensione dell'interfaccia
+  // che l'ha dichiarato tra le sue API, finché la sua pagina è aperta e si vede.
+  app.get<{ Querystring: { conversazione?: string; letto?: string } }>("/api/modelli-locali/monitor", async (richiesta, risposta) => {
+    if (opzioni.monitorModelli === undefined) return risposta.code(404).send({ errore: "In questa installazione il monitor dei modelli locali non c'è." });
+    const conversazione = richiesta.query.conversazione ?? "home";
+    if (conversazione.length > 200) return risposta.code(400).send({ errore: "Conversazione sconosciuta." });
+    const monitor = await opzioni.monitorModelli.della(conversazione, leggiGiaLetto(richiesta.query.letto));
+    if (monitor === undefined) return risposta.code(404).send({ errore: "Questo progetto non c'è." });
+    return monitor;
+  });
+
   // Il terminale della Home (ADR 0074): una shell nell'ambiente scelto, dalla cartella dell'utente.
   // Uno per ambiente, e resta acceso come quelli dei progetti.
   app.get<{ Querystring: { ambiente?: string } }>("/api/home/terminale", { websocket: true }, (socket, richiesta) => {
@@ -3255,6 +3271,13 @@ function leggiMessaggioNodo(testo: string): MessaggioNodo | undefined {
       const testo = campo("testo");
       if (idRichiesta === undefined || testo === undefined || typeof campi.riuscita !== "boolean") return undefined;
       return { tipo: "processo-terminato", idRichiesta, riuscita: campi.riuscita, testo: testo.slice(0, 2000) };
+    }
+    case "monitor-modello-esito": {
+      const idRichiesta = campo("idRichiesta");
+      if (idRichiesta === undefined) return undefined;
+      const lettura = leggiLetturaDelModello(campi.lettura);
+      const motivo = campo("motivo");
+      return { tipo: "monitor-modello-esito", idRichiesta, ...(lettura === undefined ? {} : { lettura }), ...(motivo === undefined ? {} : { motivo: motivo.slice(0, 1000) }) };
     }
     case "modello-preso": {
       const idPresa = campo("idPresa");

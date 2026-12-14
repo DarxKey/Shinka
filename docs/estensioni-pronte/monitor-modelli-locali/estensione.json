@@ -1,0 +1,9 @@
+{
+  "nome": "monitor-modelli-locali",
+  "descrizione": "Una barra a destra che segue il modello locale scelto nella conversazione (e chi implementa): stato del server, contesto, token al secondo, risorse del nodo e del processo, e le ultime righe di llama-server.",
+  "pagine": [{ "id": "monitor", "titolo": "Modello locale", "posti": [{ "posto": "barra-destra" }], "file": "monitor.html" }],
+  "api": ["GET /api/modelli-locali/monitor", "GET /api/ambienti/*/risorse"],
+  "pulsanti": [],
+  "comandi": [],
+  "parti": []
+}
