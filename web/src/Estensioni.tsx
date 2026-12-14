@@ -3,12 +3,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   contenutoInRighe,
   definizioneInChiaro,
+  disponibilitaPerMotore,
+  type DisponibilitaPerMotore,
+  type VarianteEstensione,
   tipoInParole,
   type Estensione,
   type EstensioniDellAmbiente,
   type StatoEstensioni,
 } from "../../src/protocollo/estensioni.ts";
 import type { Ambiente, StatoAmbienti } from "../../src/protocollo/nodi.ts";
+import { MOTORI, NOMI_MOTORI, type Motore } from "../../src/protocollo/impostazioni.ts";
 import { accendiEstensione, accendiInterfaccia, esportaEstensioni, impostaUscita, importaEstensioni, decidiEstensione, guardaEstensioniDellAmbiente, mettiInRete, rimuoviEstensione, togliInterfaccia } from "./api.ts";
 import { nomeDelFileDiEstensioni } from "../../src/protocollo/scambio-estensioni.ts";
 import { useQuadroCorrente } from "./Quadro.tsx";
@@ -45,6 +49,89 @@ function Definizione({ estensione }: { estensione: Pick<Estensione, "definizione
  * eseguito e in quale ambiente. Finché il proprietario non conferma non viene installato né avviato
  * nulla; confermata, l'ambiente la avvia una volta, e la accende solo se parte.
  */
+const PAROLE_STATO: Record<DisponibilitaPerMotore["stato"], string> = { disponibile: "sì", parziale: "in parte", "non-disponibile": "no" };
+
+/**
+ * Che cosa arriva a ciascun motore (ADR 0078): una colonna per motore, e i modelli locali, che
+ * passano da Claude Code. Con gli ambienti, una riga per ambiente: dove è spenta non arriva nulla.
+ */
+export function TabellaMotori({ estensione, ambienti }: { estensione: Pick<Estensione, "definizione" | "contenuto" | "varianti" | "ambienti">; ambienti?: Ambiente[] }): ReactNode {
+  const perMotore = disponibilitaPerMotore(estensione);
+  if (perMotore === undefined) return null;
+  const colonne: { chiave: string; nome: string; voce: DisponibilitaPerMotore }[] = [
+    ...MOTORI.map((motore) => ({ chiave: motore, nome: NOMI_MOTORI[motore], voce: perMotore[motore] })),
+    { chiave: "locale", nome: "Modelli locali", voce: perMotore.claude },
+  ];
+  const righe = ambienti === undefined ? [{ id: "", nome: "Ai motori", accesa: true }] : ambienti.map((uno) => ({ id: uno.id, nome: uno.nome, accesa: estensione.ambienti.some((dove) => dove.idAmbiente === uno.id && dove.accesa) }));
+  return (
+    <div className="tabella-motori">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{ambienti === undefined ? "" : "Ambiente"}</th>
+            {colonne.map((colonna) => (
+              <th key={colonna.chiave} scope="col">
+                {colonna.nome}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {righe.map((riga) => (
+            <tr key={riga.id}>
+              <th scope="row">{riga.nome}</th>
+              {colonne.map((colonna) => (
+                <td key={colonna.chiave} className={riga.accesa ? `stato-motore ${colonna.voce.stato}` : "stato-motore spenta"} title={riga.accesa ? `${colonna.voce.arriva}${colonna.voce.manca === undefined ? "" : ` · manca: ${colonna.voce.manca}`}` : "spenta in questo ambiente"}>
+                  {riga.accesa ? PAROLE_STATO[colonna.voce.stato] : "spenta"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="note-motori">
+        {colonne
+          .filter((colonna) => colonna.chiave !== "locale")
+          .map((colonna) => (
+            <li key={colonna.chiave}>
+              <strong>{colonna.nome}</strong>: {colonna.voce.arriva}
+              {colonna.voce.manca === undefined ? "" : `; manca: ${colonna.voce.manca}`}.
+            </li>
+          ))}
+        <li className="tenue">I modelli locali passano da Claude Code: ricevono ciò che riceve Claude.</li>
+      </ul>
+    </div>
+  );
+}
+
+/** Le varianti per motore, riga per riga: che cosa riceve un motore al posto della definizione comune. */
+function VariantiInChiaro({ varianti }: { varianti: Partial<Record<Motore, VarianteEstensione>> | undefined }): ReactNode {
+  const voci = MOTORI.flatMap((motore) => {
+    const variante = varianti?.[motore];
+    return variante === undefined ? [] : [{ motore, variante }];
+  });
+  if (voci.length === 0) return null;
+  return (
+    <>
+      {voci.map(({ motore, variante }) => (
+        <div key={motore} className="voce-scheda">
+          <div className="titolino">
+            Per {NOMI_MOTORI[motore]} · {tipoInParole(variante.definizione.tipo)}
+          </div>
+          <pre className="definizione-estensione">{definizioneInChiaro(variante.definizione).join("\n")}</pre>
+          {variante.contenuto !== undefined && (
+            <ul className="contenuto-estensione">
+              {contenutoInRighe(variante.contenuto).map((riga) => (
+                <li key={riga}>{riga}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function SchedaEstensione({ proposta }: { proposta: Proposta }): ReactNode {
   const solaLettura = useSolaLettura();
   const [inCorso, setInCorso] = useState<"confermata" | "annullata">();
@@ -126,9 +213,29 @@ export function SchedaEstensione({ proposta }: { proposta: Proposta }): ReactNod
         <div>{proposta.nomeAmbiente}</div>
       </div>
       <div className="voce-scheda">
-        <div className="titolino">{CHE_COSA_E[tipo]}</div>
+        <div className="titolino">
+          {CHE_COSA_E[tipo]}
+          {proposta.varianti === undefined ? "" : " · per gli altri motori"}
+        </div>
         <Definizione estensione={proposta} />
       </div>
+      <VariantiInChiaro varianti={proposta.varianti} />
+      {tipo !== "modello-locale" && (
+        <div className="voce-scheda">
+          <div className="titolino">Che cosa arriva a ciascun motore</div>
+          <TabellaMotori estensione={{ ...proposta, ambienti: [] }} />
+        </div>
+      )}
+      {proposta.sostituisce !== undefined && proposta.sostituisce.length > 0 && (
+        <div className="voce-scheda">
+          <div className="titolino">Prende il posto di</div>
+          <div>
+            {proposta.sostituisce.map((nome) => (
+              <code key={nome}>{nome}</code>
+            ))}
+          </div>
+        </div>
+      )}
       {proposta.contenuto !== undefined && (
         <div className="voce-scheda">
           <div className="titolino">
@@ -334,6 +441,8 @@ export function VistaEstensione({ estensione, ambienti }: { estensione: Estensio
         <div className="estensione corpo-scheda-estensione">
       <p>{estensione.descrizione}</p>
       <Definizione estensione={estensione} />
+      <VariantiInChiaro varianti={estensione.varianti} />
+      <TabellaMotori estensione={estensione} ambienti={ambienti} />
       {estensione.definizione.tipo === "modello-locale" && <RispostaMassima id={estensione.id} uscita={estensione.definizione.uscita} contesto={estensione.definizione.contesto} />}
       {estensione.contenuto !== undefined && (
         <details className="dettaglio-installazione">

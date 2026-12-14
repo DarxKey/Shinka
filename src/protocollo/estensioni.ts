@@ -1,4 +1,4 @@
-import { IMPEGNI, type Impegno } from "./impostazioni.ts";
+import { IMPEGNI, MOTORI, NOMI_MOTORI, type Impegno, type Motore } from "./impostazioni.ts";
 
 /**
  * Le estensioni: codice di terzi che aggiunge strumenti alle conversazioni. Shinka ne tiene un
@@ -106,8 +106,81 @@ export interface Estensione {
   chiavi: string[];
   /** Presente per un plugin: che cosa c'era dentro quando è stato proposto. */
   contenuto?: ContenutoPlugin;
+  /**
+   * Le varianti per motore (ADR 0078): per un motore che ne ha una vale quella al posto della
+   * definizione, per esempio il plugin con gli hook per Claude o il profilo `--agent codex` per Codex.
+   * Gli altri motori ricevono la definizione.
+   */
+  varianti?: Partial<Record<Motore, VarianteEstensione>>;
   ambienti: EstensioneInAmbiente[];
   aggiunta: string;
+}
+
+/** Ciò che un motore riceve al posto della definizione comune. */
+export interface VarianteEstensione {
+  definizione: DefinizioneEstensione;
+  /** Per un plugin: che cosa contiene. */
+  contenuto?: ContenutoPlugin;
+}
+
+/** La definizione che vale per un motore: la sua variante, o quella comune. */
+export function definizionePer(estensione: { definizione: DefinizioneEstensione; varianti?: Partial<Record<Motore, { definizione: DefinizioneEstensione } | DefinizioneEstensione>> }, motore: Motore): DefinizioneEstensione {
+  const variante = estensione.varianti?.[motore];
+  if (variante === undefined) return estensione.definizione;
+  return "definizione" in variante ? variante.definizione : variante;
+}
+
+/** Come un'estensione arriva a un motore (ADR 0078): tutta, in parte (e che cosa manca), o per niente (e perché). */
+export interface DisponibilitaPerMotore {
+  stato: "disponibile" | "parziale" | "non-disponibile";
+  /** Che cosa arriva, in poche parole. */
+  arriva: string;
+  /** Che cosa manca, e perché. */
+  manca?: string;
+}
+
+/**
+ * Che cosa arriva a ciascun motore di un'estensione. Claude Code riceve plugin e server così come
+ * sono; Codex e Gemini ricevono da Shinka i server, e di un plugin le skill e i server che dichiara:
+ * hook, comandi e agenti di un plugin sono solo di Claude Code. Nulla per un modello locale, che non
+ * è uno strumento ma un modello. I modelli locali passano da Claude Code: valgono come Claude.
+ */
+export function disponibilitaPerMotore(estensione: Pick<Estensione, "definizione" | "contenuto" | "varianti">): Record<Motore, DisponibilitaPerMotore> | undefined {
+  if (estensione.definizione.tipo === "modello-locale") return undefined;
+  const esito = {} as Record<Motore, DisponibilitaPerMotore>;
+  for (const motore of MOTORI) {
+    const variante = estensione.varianti?.[motore];
+    const definizione = variante?.definizione ?? estensione.definizione;
+    const contenuto = variante === undefined ? estensione.contenuto : variante.contenuto;
+    const conVariante = variante === undefined ? "" : " (variante sua)";
+    if (definizione.tipo === "mcp-locale" || definizione.tipo === "mcp-remoto") {
+      esito[motore] = { stato: "disponibile", arriva: `server MCP${conVariante}` };
+      continue;
+    }
+    if (definizione.tipo === "modello-locale") {
+      esito[motore] = { stato: "non-disponibile", arriva: "nulla", manca: "un modello locale non è uno strumento" };
+      continue;
+    }
+    if (motore === "claude") {
+      esito[motore] = { stato: "disponibile", arriva: `plugin intero${conVariante}` };
+      continue;
+    }
+    const arriva = [
+      (contenuto?.skill.length ?? 0) > 0 ? "skill" : undefined,
+      (contenuto?.server.length ?? 0) > 0 ? "server MCP" : undefined,
+    ].filter((parte) => parte !== undefined);
+    const soloClaude = [
+      (contenuto?.agganci.length ?? 0) > 0 ? "hook" : undefined,
+      (contenuto?.comandi.length ?? 0) > 0 ? "comandi" : undefined,
+      (contenuto?.agenti.length ?? 0) > 0 ? "agenti" : undefined,
+    ].filter((parte) => parte !== undefined);
+    const manca = soloClaude.length === 0 ? undefined : `${soloClaude.join(", ")}: solo Claude Code`;
+    esito[motore] =
+      arriva.length === 0
+        ? { stato: "non-disponibile", arriva: "nulla", manca: manca ?? `il plugin non ha né skill né server che ${NOMI_MOTORI[motore]} possa usare` }
+        : { stato: manca === undefined ? "disponibile" : "parziale", arriva: `${arriva.join(" e ")} del plugin${conVariante}`, ...(manca === undefined ? {} : { manca }) };
+  }
+  return esito;
 }
 
 /** Ciò che un ambiente deve sapere di un'estensione per usarla. */
@@ -116,6 +189,8 @@ export interface EstensioneDistribuita {
   nome: string;
   definizione: DefinizioneEstensione;
   chiavi: string[];
+  /** Le definizioni per motore, dove ce n'è una (ADR 0078). */
+  varianti?: Partial<Record<Motore, DefinizioneEstensione>>;
   /** Per un modello locale in rete: il server ascolta anche dalle altre macchine, e vuole questa chiave. */
   inRete?: { chiave: string };
 }
@@ -414,7 +489,27 @@ export function leggiEstensioneDistribuita(valore: unknown): EstensioneDistribui
   // La chiave di un modello locale in rete: solo caratteri sicuri da mettere in un argomento del server.
   const rete = oggetto(campi.inRete);
   const chiave = definizione.tipo === "modello-locale" && typeof rete?.chiave === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(rete.chiave) ? rete.chiave : undefined;
-  return { id: campi.id, nome: campi.nome, definizione, chiavi: campi.chiavi as string[], ...(chiave === undefined ? {} : { inRete: { chiave } }) };
+  const varianti = leggiVarianti(campi.varianti);
+  return {
+    id: campi.id,
+    nome: campi.nome,
+    definizione,
+    chiavi: campi.chiavi as string[],
+    ...(varianti === undefined ? {} : { varianti }),
+    ...(chiave === undefined ? {} : { inRete: { chiave } }),
+  };
+}
+
+/** Le definizioni per motore arrivate da fuori: solo motori conosciuti e definizioni ben fatte, mai modelli locali. */
+export function leggiVarianti(valore: unknown): Partial<Record<Motore, DefinizioneEstensione>> | undefined {
+  const campi = oggetto(valore);
+  if (campi === undefined) return undefined;
+  const varianti: Partial<Record<Motore, DefinizioneEstensione>> = {};
+  for (const motore of MOTORI) {
+    const definizione = leggiDefinizione(campi[motore]);
+    if (definizione !== undefined && definizione.tipo !== "modello-locale") varianti[motore] = definizione;
+  }
+  return Object.keys(varianti).length === 0 ? undefined : varianti;
 }
 
 function leggiContenuto(valore: unknown): ContenutoPlugin | undefined {

@@ -21,6 +21,7 @@ import { esaminaPlugin } from "../nodo/estensioni.ts";
 import {
   avvisiDellaDefinizione,
   difettoDelNome,
+  disponibilitaPerMotore,
   inUnaRiga,
   leggiDefinizione,
   nomeDiChiaveValido,
@@ -33,7 +34,9 @@ import {
   type EstensioneDistribuita,
   type EstensioniDellAmbiente,
   type StatoEstensioni,
+  type VarianteEstensione,
 } from "../protocollo/estensioni.ts";
+import { MOTORI, NOMI_MOTORI, type Motore } from "../protocollo/impostazioni.ts";
 import type { Ambiente } from "../protocollo/nodi.ts";
 import {
   preparazioneDa,
@@ -50,16 +53,23 @@ export interface PortaEstensioni {
   guarda(): Promise<EstensioniDellAmbiente>;
 }
 
+/** Una definizione come la scrive la Home: di un plugin basta il riferimento, il commit lo trova Shinka. */
+export type DefinizioneScritta =
+  | { tipo: "mcp-locale"; comando: string; argomenti: string[]; variabili: Record<string, string> }
+  | { tipo: "mcp-remoto"; indirizzo: string; trasporto: "http" | "sse" }
+  | { tipo: "plugin"; repository: string; riferimento?: string; cartella?: string }
+  | Extract<DefinizioneEstensione, { tipo: "modello-locale" }>;
+
 /** Ciò che la Home scrive quando propone un'estensione. Senza definizione, è una già in elenco da accendere altrove. */
 export interface RichiestaEstensione {
   nome: string;
   descrizione: string;
   idAmbiente: string;
-  definizione?:
-    | { tipo: "mcp-locale"; comando: string; argomenti: string[]; variabili: Record<string, string> }
-    | { tipo: "mcp-remoto"; indirizzo: string; trasporto: "http" | "sse" }
-    | { tipo: "plugin"; repository: string; riferimento?: string; cartella?: string }
-    | Extract<DefinizioneEstensione, { tipo: "modello-locale" }>;
+  definizione?: DefinizioneScritta;
+  /** Le varianti per motore (ADR 0078): per esempio il plugin con gli hook per Claude, il profilo di Codex. */
+  varianti?: Partial<Record<Motore, DefinizioneScritta>>;
+  /** Le estensioni dell'elenco che questa prende il posto di: confermata, si tolgono. */
+  sostituisce?: string[];
   chiavi: string[];
 }
 
@@ -90,6 +100,8 @@ interface PropostaInAttesa {
   definizione: DefinizioneEstensione;
   chiavi: string[];
   contenuto?: ContenutoPlugin;
+  varianti?: Partial<Record<Motore, VarianteEstensione>>;
+  sostituisce?: string[];
   idAmbiente: string;
   /** L'archivio dell'argomento in cui la proposta è stata fatta: lì va anche la decisione. */
   canale: Canale;
@@ -310,7 +322,10 @@ export class Estensioni {
   daEsportare(ids?: readonly string[]): EstensioneDaScambiare[] {
     return this.#estensioni
       .filter((una) => una.definizione.tipo !== "modello-locale" && (ids === undefined || ids.includes(una.id)))
-      .map(({ nome, descrizione, definizione, chiavi }) => ({ nome, descrizione, definizione: structuredClone(definizione), chiavi: [...chiavi] }));
+      .map(({ nome, descrizione, definizione, chiavi, varianti }) => {
+        const perMotore = definizioniDelleVarianti(varianti);
+        return { nome, descrizione, definizione: structuredClone(definizione), chiavi: [...chiavi], ...(perMotore === undefined ? {} : { varianti: structuredClone(perMotore) }) };
+      });
   }
 
   /** Collega un ascoltatore: riceve subito lo stato, poi ogni cambiamento. Serve all'interfaccia. */
@@ -355,6 +370,7 @@ export class Estensioni {
     let definizione: DefinizioneEstensione;
     let chiavi: string[];
     let contenuto: ContenutoPlugin | undefined;
+    let varianti: Partial<Record<Motore, VarianteEstensione>> | undefined;
     let descrizione = richiesta.descrizione.trim();
 
     if (richiesta.definizione === undefined) {
@@ -362,7 +378,7 @@ export class Estensioni {
       if (esistente.ambienti.some((dove) => dove.idAmbiente === ambiente.id && dove.accesa)) {
         return { motivo: `"${nome}" è già accesa nell'ambiente "${ambiente.nome}".` };
       }
-      ({ definizione, chiavi, contenuto } = esistente);
+      ({ definizione, chiavi, contenuto, varianti } = esistente);
       if (descrizione === "") descrizione = esistente.descrizione;
     } else {
       if (descrizione === "") return { motivo: "Serve una descrizione: che cosa fa l'estensione, in parole per il proprietario." };
@@ -372,8 +388,21 @@ export class Estensioni {
       const pronta = await this.#definisci(richiesta.definizione, chiavi);
       if ("motivo" in pronta) return pronta;
       ({ definizione, contenuto } = pronta);
+      for (const motore of MOTORI) {
+        const scritta = richiesta.varianti?.[motore];
+        if (scritta === undefined) continue;
+        if (scritta.tipo === "modello-locale" || definizione.tipo === "modello-locale") return { motivo: "Un modello locale non ha varianti per motore." };
+        const variante = await this.#definisci(scritta, chiavi);
+        if ("motivo" in variante) return { motivo: `La variante per ${NOMI_MOTORI[motore]}: ${variante.motivo}` };
+        varianti = { ...varianti, [motore]: { definizione: variante.definizione, ...(variante.contenuto === undefined ? {} : { contenuto: variante.contenuto }) } };
+      }
       if (esistente !== undefined) {
-        if (JSON.stringify(esistente.definizione) === JSON.stringify(definizione) && JSON.stringify(esistente.chiavi) === JSON.stringify(chiavi)) {
+        if (
+          JSON.stringify(esistente.definizione) === JSON.stringify(definizione) &&
+          JSON.stringify(esistente.chiavi) === JSON.stringify(chiavi) &&
+          JSON.stringify(definizioniDelleVarianti(esistente.varianti)) === JSON.stringify(definizioniDelleVarianti(varianti)) &&
+          (richiesta.sostituisce ?? []).length === 0
+        ) {
           return { motivo: `"${nome}" è già nell'elenco con questa stessa definizione: per accenderla in un altro ambiente proponila senza definizione.` };
         }
         const altrove = esistente.ambienti.filter((dove) => dove.accesa && dove.idAmbiente !== ambiente.id).map((dove) => this.#ambiente(dove.idAmbiente)?.nome ?? dove.idAmbiente);
@@ -385,6 +414,17 @@ export class Estensioni {
     }
 
     avvisi.unshift(...avvisiDellaDefinizione(definizione, contenuto));
+    for (const [motore, variante] of Object.entries(varianti ?? {}) as [Motore, VarianteEstensione][]) {
+      for (const avviso of avvisiDellaDefinizione(variante.definizione, variante.contenuto)) {
+        if (!avvisi.includes(avviso)) avvisi.push(`Variante per ${NOMI_MOTORI[motore]}: ${avviso}`);
+      }
+    }
+    const sostituisce = [...new Set((richiesta.sostituisce ?? []).map((voce) => voce.trim()).filter((voce) => voce !== "" && voce !== nome))];
+    const sconosciuta = sostituisce.find((voce) => !this.#estensioni.some((una) => una.nome === voce));
+    if (sconosciuta !== undefined) return { motivo: `Nell'elenco non c'è un'estensione "${sconosciuta}" da sostituire.` };
+    if (sostituisce.length > 0) {
+      avvisi.push(`Prende il posto di ${sostituisce.map((voce) => `"${voce}"`).join(", ")}: confermata, ${sostituisce.length === 1 ? "quella si toglie" : "quelle si tolgono"} dall'elenco, in ogni ambiente.`);
+    }
     const gia = this.#dellAmbiente[ambiente.id];
     if (definizione.tipo !== "plugin" && gia?.server.some((uno) => uno.nome === nome) === true) {
       avvisi.push(`Nell'ambiente c'è già un server "${nome}", installato fuori da Shinka: nelle conversazioni dei progetti varrà quello di Shinka.`);
@@ -401,8 +441,13 @@ export class Estensioni {
 
     const idProposta = randomUUID();
     const canale = canaleDellaChat ?? this.#o.canaleHome();
-    this.#proposte.set(idProposta, { nome, descrizione, definizione, chiavi, ...(contenuto === undefined ? {} : { contenuto }), idAmbiente: ambiente.id, canale, inProva: false });
-    this.#o.ricordate?.ricorda("estensione", idProposta, { nome, descrizione, definizione, chiavi, ...(contenuto === undefined ? {} : { contenuto }), idAmbiente: ambiente.id }, canale);
+    const inPiu = {
+      ...(contenuto === undefined ? {} : { contenuto }),
+      ...(varianti === undefined ? {} : { varianti }),
+      ...(sostituisce.length === 0 ? {} : { sostituisce }),
+    };
+    this.#proposte.set(idProposta, { nome, descrizione, definizione, chiavi, ...inPiu, idAmbiente: ambiente.id, canale, inProva: false });
+    this.#o.ricordate?.ricorda("estensione", idProposta, { nome, descrizione, definizione, chiavi, ...inPiu, idAmbiente: ambiente.id }, canale);
     canale.pubblica({
       tipo: "estensione-proposta",
       idProposta,
@@ -412,7 +457,7 @@ export class Estensioni {
       chiavi,
       idAmbiente: ambiente.id,
       nomeAmbiente: ambiente.nome,
-      ...(contenuto === undefined ? {} : { contenuto }),
+      ...inPiu,
       avvisi,
       ...(richiesta.definizione === undefined ? { giaInElenco: true as const } : {}),
     });
@@ -421,7 +466,7 @@ export class Estensioni {
 
   /** Controlla la definizione scritta dalla Home e la completa: di un plugin trova il commit e legge il contenuto. */
   async #definisci(
-    scritta: NonNullable<RichiestaEstensione["definizione"]>,
+    scritta: DefinizioneScritta,
     chiavi: string[],
   ): Promise<{ definizione: DefinizioneEstensione; contenuto?: ContenutoPlugin } | { motivo: string }> {
     const nelVault = "va dichiarato tra le chiavi, e il valore lo scrive il proprietario nel vault: nella definizione non entra nessun segreto";
@@ -504,8 +549,14 @@ export class Estensioni {
       definizione: proposta.definizione,
       chiavi: proposta.chiavi,
       ...(proposta.contenuto === undefined ? {} : { contenuto: proposta.contenuto }),
+      ...(proposta.varianti === undefined ? {} : { varianti: proposta.varianti }),
       // Con una definizione diversa da quella di prima, altrove non è mai stata provata.
-      ambienti: esistente !== undefined && JSON.stringify(esistente.definizione) === JSON.stringify(proposta.definizione) ? esistente.ambienti : [],
+      ambienti:
+        esistente !== undefined &&
+        JSON.stringify(esistente.definizione) === JSON.stringify(proposta.definizione) &&
+        JSON.stringify(definizioniDelleVarianti(esistente.varianti)) === JSON.stringify(definizioniDelleVarianti(proposta.varianti))
+          ? esistente.ambienti
+          : [],
       aggiunta: esistente?.aggiunta ?? this.#adesso(),
     };
     let esito: EsitoProva;
@@ -531,6 +582,11 @@ export class Estensioni {
     this.#proposte.delete(idProposta);
     this.#o.ricordate?.dimentica(idProposta);
     await this.#accendi(estensione, proposta.idAmbiente, esito);
+    // Le estensioni che questa sostituisce si tolgono: un doppione costa contesto e confonde.
+    for (const vecchia of proposta.sostituisce ?? []) {
+      const trovata = this.#estensioni.find((una) => una.nome === vecchia && una.nome !== proposta.nome);
+      if (trovata !== undefined) await this.rimuovi(trovata.id);
+    }
     proposta.canale.pubblica({ tipo: "estensione-decisa", idProposta, esito: "accesa", strumenti: esito.strumenti });
     this.#o.annotaHome(
       `[Shinka] Il proprietario ha confermato l'estensione "${proposta.nome}": nell'ambiente "${ambiente}" è partita ed è accesa. ` +
@@ -599,12 +655,29 @@ export class Estensioni {
     return true;
   }
 
+  /**
+   * Prova l'estensione nell'ambiente: la definizione comune e ogni variante per motore (ADR 0078).
+   * Riesce se partono tutte; gli strumenti sono quelli di tutte, il contenuto quello della comune.
+   */
   async #prova(idAmbiente: string, estensione: Estensione): Promise<EsitoProva> {
-    try {
-      return await this.#o.inAmbiente(idAmbiente).prova(distribuita(estensione));
-    } catch (errore) {
-      return { riuscita: false, motivo: errore instanceof Error ? errore.message : String(errore) };
+    const porta = this.#o.inAmbiente(idAmbiente);
+    const una = async (definizione: DefinizioneEstensione, chiave: string): Promise<EsitoProva> => {
+      try {
+        return await porta.prova({ ...distribuita(estensione), id: chiave, definizione, varianti: undefined } as EstensioneDistribuita);
+      } catch (errore) {
+        return { riuscita: false, motivo: errore instanceof Error ? errore.message : String(errore) };
+      }
+    };
+    const comune = await una(estensione.definizione, estensione.id);
+    if (!comune.riuscita) return comune;
+    const strumenti = new Set(comune.strumenti);
+    for (const [motore, variante] of Object.entries(estensione.varianti ?? {}) as [Motore, VarianteEstensione][]) {
+      const esito = await una(variante.definizione, `${estensione.id}-${motore}`);
+      if (!esito.riuscita) return { ...esito, motivo: `La variante per ${NOMI_MOTORI[motore]} non è partita: ${esito.motivo}` };
+      for (const strumento of esito.strumenti) strumenti.add(strumento);
+      if (esito.contenuto !== undefined) variante.contenuto = esito.contenuto;
     }
+    return { ...comune, strumenti: [...strumenti] };
   }
 
   async #accendi(estensione: Estensione, idAmbiente: string, esito: Extract<EsitoProva, { riuscita: true }>): Promise<void> {
@@ -695,7 +768,19 @@ export class Estensioni {
 }
 
 function distribuita(estensione: Estensione): EstensioneDistribuita {
-  return { id: estensione.id, nome: estensione.nome, definizione: estensione.definizione, chiavi: estensione.chiavi };
+  const varianti = definizioniDelleVarianti(estensione.varianti);
+  return { id: estensione.id, nome: estensione.nome, definizione: estensione.definizione, chiavi: estensione.chiavi, ...(varianti === undefined ? {} : { varianti }) };
+}
+
+/** Le sole definizioni delle varianti, per motore: ciò che conta per confrontarle e ciò che va ai nodi. */
+function definizioniDelleVarianti(varianti: Partial<Record<Motore, VarianteEstensione>> | undefined): Partial<Record<Motore, DefinizioneEstensione>> | undefined {
+  if (varianti === undefined) return undefined;
+  const definizioni: Partial<Record<Motore, DefinizioneEstensione>> = {};
+  for (const motore of MOTORI) {
+    const variante = varianti[motore];
+    if (variante !== undefined) definizioni[motore] = variante.definizione;
+  }
+  return Object.keys(definizioni).length === 0 ? undefined : definizioni;
 }
 
 /** Un'estensione in poche righe, com'è nell'elenco: per la Home, che la riferisce al proprietario. */
@@ -704,7 +789,18 @@ export function inPocheRighe(estensione: Estensione, nomeAmbiente: (idAmbiente: 
   return (
     `- ${estensione.nome}: ${tipoInParole(estensione.definizione.tipo)}. ${estensione.descrizione}\n` +
     `  ${inUnaRiga(estensione.definizione)}\n` +
+    Object.entries(estensione.varianti ?? {})
+      .map(([motore, variante]) => `  Per ${NOMI_MOTORI[motore as Motore]}: ${tipoInParole(variante.definizione.tipo)}, ${inUnaRiga(variante.definizione)}\n`)
+      .join("") +
     `  Ambienti: ${dove || "nessuno"}.` +
-    (estensione.chiavi.length === 0 ? "" : ` Chiavi dal vault: ${estensione.chiavi.join(", ")}.`)
+    (estensione.chiavi.length === 0 ? "" : ` Chiavi dal vault: ${estensione.chiavi.join(", ")}.`) +
+    disponibilitaInParole(estensione)
   );
+}
+
+/** Che cosa arriva a ciascun motore, in una riga; nulla per un modello locale. */
+function disponibilitaInParole(estensione: Estensione): string {
+  const perMotore = disponibilitaPerMotore(estensione);
+  if (perMotore === undefined) return "";
+  return `\n  Ai motori: ${MOTORI.map((motore) => `${NOMI_MOTORI[motore]} ${perMotore[motore].stato}${perMotore[motore].manca === undefined ? "" : ` (manca: ${perMotore[motore].manca})`}`).join("; ")}.`;
 }

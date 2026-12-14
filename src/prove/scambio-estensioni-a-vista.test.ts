@@ -39,6 +39,12 @@ test("nella pagina Estensioni si scarica il file delle estensioni scelte, e cari
   await pagina.click('button[type="submit"]');
   await pagina.locator("form.scrittura textarea").waitFor();
   await pagina.goto(`${indirizzo}/#/estensioni`);
+  // Ogni estensione dice che cosa arriva a ciascun motore (ADR 0078): aperta la scheda, una colonna per motore.
+  await pagina.getByText("accesa in Unraid").first().click();
+  const tabella = pagina.locator(".tabella-motori table").first();
+  await tabella.waitFor();
+  assert.deepEqual(await tabella.locator("thead th").allInnerTexts(), ["Ambiente", "Claude", "Codex", "Gemini", "Modelli locali"]);
+  assert.deepEqual(await tabella.locator("tbody tr").first().locator("td").allInnerTexts(), ["sì", "sì", "sì", "sì"]);
   const sezione = pagina.getByRole("region", { name: "Portale in un'altra Shinka" });
   await sezione.getByRole("heading", { name: "Portale in un'altra Shinka" }).click();
   await sezione.getByLabel(/meteo/).waitFor();

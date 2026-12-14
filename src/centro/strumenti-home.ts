@@ -23,7 +23,7 @@ import {
   type EsitoAzione,
 } from "../protocollo/azioni.ts";
 import type { EventoArchiviato, EventoConversazione } from "../protocollo/eventi.ts";
-import { IMPEGNI, type Impegno, type ModoPermessi } from "../protocollo/impostazioni.ts";
+import { IMPEGNI, MOTORI, type Impegno, type ModoPermessi, type Motore } from "../protocollo/impostazioni.ts";
 import type { Ambiente } from "../protocollo/nodi.ts";
 import type { VoceProgetto } from "../protocollo/progetti.ts";
 import { GRUPPO_STRUMENTI, type ChiamaStrumento } from "../protocollo/strumenti.ts";
@@ -418,6 +418,26 @@ export function azioniDellaHome(opzioni: OpzioniStrumentiHome) {
       const ambiente = ambienteAttivo(argomenti.ambiente);
       if ("content" in ambiente) return ambiente;
       let definizione: RichiestaEstensione["definizione"];
+      // Le varianti per motore (ADR 0078): ognuna scritta come una definizione intera.
+      const varianti: NonNullable<RichiestaEstensione["varianti"]> = {};
+      for (const [motore, scritta] of Object.entries(argomenti.varianti ?? {}) as [Motore, VarianteScritta | undefined][]) {
+        if (scritta === undefined) continue;
+        if (scritta.tipo === "mcp-locale") {
+          if (scritta.comando === undefined) return nonRiuscito(`Nella variante per ${motore} manca il comando: la scheda non è stata mostrata.`);
+          varianti[motore] = { tipo: "mcp-locale", comando: scritta.comando, argomenti: scritta.argomenti ?? [], variabili: scritta.variabili ?? {} };
+        } else if (scritta.tipo === "mcp-remoto") {
+          if (scritta.indirizzo === undefined) return nonRiuscito(`Nella variante per ${motore} manca l'indirizzo: la scheda non è stata mostrata.`);
+          varianti[motore] = { tipo: "mcp-remoto", indirizzo: scritta.indirizzo, trasporto: scritta.trasporto ?? "http" };
+        } else {
+          if (scritta.repository === undefined) return nonRiuscito(`Nella variante per ${motore} manca il repository: la scheda non è stata mostrata.`);
+          varianti[motore] = {
+            tipo: "plugin",
+            repository: scritta.repository,
+            ...(scritta.riferimento === undefined ? {} : { riferimento: scritta.riferimento }),
+            ...(scritta.cartella === undefined ? {} : { cartella: scritta.cartella }),
+          };
+        }
+      }
       switch (argomenti.tipo) {
         case undefined:
           break;
@@ -460,6 +480,8 @@ export function azioniDellaHome(opzioni: OpzioniStrumentiHome) {
         descrizione: argomenti.descrizione ?? "",
         idAmbiente: ambiente.id,
         ...(definizione === undefined ? {} : { definizione }),
+        ...(Object.keys(varianti).length === 0 ? {} : { varianti }),
+        ...(argomenti.sostituisce === undefined ? {} : { sostituisce: argomenti.sostituisce }),
         chiavi: argomenti.chiavi ?? [],
       }, opzioni.home().canale);
       if ("motivo" in esito) return nonRiuscito(`${esito.motivo} La scheda non è stata mostrata.`);
@@ -805,6 +827,21 @@ interface ArgomentiEstensione {
   riferimento?: string;
   cartella?: string;
   chiavi?: string[];
+  varianti?: Partial<Record<Motore, VarianteScritta>>;
+  sostituisce?: string[];
+}
+
+/** Una variante per motore come la scrive la Home. */
+interface VarianteScritta {
+  tipo: "mcp-locale" | "mcp-remoto" | "plugin";
+  comando?: string;
+  argomenti?: string[];
+  variabili?: Record<string, string>;
+  indirizzo?: string;
+  trasporto?: "http" | "sse";
+  repository?: string;
+  riferimento?: string;
+  cartella?: string;
 }
 
 /**
@@ -1105,7 +1142,7 @@ function definizioniHome(opzioni: OpzioniStrumentiHome) {
             ),
             tool(
               "proponi_estensione",
-              "Propone al proprietario di installare e accendere un'estensione in un ambiente: un server MCP locale (un programma che parte lì), un server MCP remoto (un indirizzo), un plugin di Claude Code preso da un repository Git, oppure un modello locale (un server come llama-server che gira su quella macchina e parla come l'API di Anthropic: i progetti di quell'ambiente lo scelgono come modello o come chi implementa, e il nodo lo accende quando serve e lo spegne dopo dieci minuti fermo). Non installa né avvia nulla: mostra una scheda con che cosa è, il comando o l'indirizzo esatto, da dove viene e in quale ambiente, e solo se il proprietario conferma l'ambiente la avvia una volta e la accende se parte. Per accendere in un altro ambiente un'estensione che è già nell'elenco, indica solo nome e ambiente, senza tipo. Dopo averlo usato, rispondi con una frase sola.",
+              "Propone al proprietario di installare e accendere un'estensione in un ambiente: un server MCP locale (un programma che parte lì), un server MCP remoto (un indirizzo), un plugin di Claude Code preso da un repository Git, oppure un modello locale (un server come llama-server che gira su quella macchina e parla come l'API di Anthropic: i progetti di quell'ambiente lo scelgono come modello o come chi implementa, e il nodo lo accende quando serve e lo spegne dopo dieci minuti fermo). Un'estensione è per tutti i motori (Claude Code, Codex, Gemini): la definizione vale per tutti, e con varianti dai a un motore la forma che l'autore prevede per lui, per esempio il plugin con gli hook per Claude o il profilo --agent codex; mai solo il profilo del motore con cui stai parlando. Non installa né avvia nulla: mostra una scheda con che cosa è, il comando o l'indirizzo esatto, da dove viene e in quale ambiente, e solo se il proprietario conferma l'ambiente la avvia una volta e la accende se parte. Per accendere in un altro ambiente un'estensione che è già nell'elenco, indica solo nome e ambiente, senza tipo. Dopo averlo usato, rispondi con una frase sola.",
               {
                 nome: z.string().min(1).max(40).describe("Il nome dell'estensione: minuscole, cifre e trattini. I suoi strumenti si chiameranno mcp__nome__…"),
                 descrizione: z.string().max(600).optional().describe("Che cosa fa e a che cosa serve al proprietario, in una o due frasi. Serve sempre per un'estensione nuova."),
@@ -1133,6 +1170,30 @@ function definizioniHome(opzioni: OpzioniStrumentiHome) {
                 repository: z.string().max(1000).optional().describe("Per plugin: l'indirizzo https del repository Git."),
                 riferimento: z.string().max(200).optional().describe("Per plugin: un ramo, un'etichetta o un commit scritto per intero. Shinka lo ferma al commit a cui punta adesso. Se manca, il ramo predefinito."),
                 cartella: z.string().max(400).optional().describe("Per plugin: la cartella del plugin dentro il repository, se il repository ne raccoglie più d'uno."),
+                varianti: z
+                  .object(
+                    Object.fromEntries(
+                      MOTORI.map((motore) => [
+                        motore,
+                        z
+                          .object({
+                            tipo: z.enum(["mcp-locale", "mcp-remoto", "plugin"]),
+                            comando: z.string().max(400).optional(),
+                            argomenti: z.array(z.string().max(2000)).max(80).optional(),
+                            variabili: z.record(z.string(), z.string().max(2000)).optional(),
+                            indirizzo: z.string().max(1000).optional(),
+                            trasporto: z.enum(["http", "sse"]).optional(),
+                            repository: z.string().max(1000).optional(),
+                            riferimento: z.string().max(200).optional(),
+                            cartella: z.string().max(400).optional(),
+                          })
+                          .optional(),
+                      ]),
+                    ),
+                  )
+                  .optional()
+                  .describe("Per motore (claude, codex, gemini): la forma dell'estensione che quel motore riceve al posto di quella comune, con gli stessi campi. Cercale nella documentazione dell'autore."),
+                sostituisce: z.array(z.string().max(40)).max(10).optional().describe("Le estensioni già nell'elenco che questa unisce o sostituisce: confermata, si tolgono."),
                 chiavi: z
                   .array(z.string().max(80))
                   .max(10)

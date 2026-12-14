@@ -7,8 +7,8 @@ import type { ComandoDiEstensione, PaginaDiEstensione, ParteCambiata, PulsanteDi
 import type { LimiteRaggiunto } from "./limiti.ts";
 import type { Allegato, Immagine } from "./allegati.ts";
 import type { EstensioniDegliAmbienti, SkillDiPartenza } from "./avvio-progetto.ts";
-import type { ContenutoPlugin, DefinizioneEstensione } from "./estensioni.ts";
-import type { ImpostazioniConversazione, ModelloDisponibile, StatoConversazione } from "./impostazioni.ts";
+import type { ContenutoPlugin, DefinizioneEstensione, VarianteEstensione } from "./estensioni.ts";
+import type { ImpostazioniConversazione, ModelloDisponibile, Motore, StatoConversazione } from "./impostazioni.ts";
 import type { Attivita } from "./attivita.ts";
 import type { DecisioneModifiche, EsitoAnnullamento, FileModificato, VersioniDiUnFile } from "./modifiche.ts";
 
@@ -323,6 +323,10 @@ export type EventoConversazione =
       nomeAmbiente: string;
       /** Presente per un plugin: che cosa c'è dentro. */
       contenuto?: ContenutoPlugin;
+      /** Le varianti per motore (ADR 0078). */
+      varianti?: Partial<Record<Motore, VarianteEstensione>>;
+      /** Le estensioni dell'elenco che questa sostituisce: confermata, si tolgono. */
+      sostituisce?: string[];
       /** Ciò che il proprietario deve sapere prima di confermare. */
       avvisi: string[];
       /** Vero se l'estensione è già nell'elenco di Shinka, accesa altrove: qui la si accende in un altro ambiente. */

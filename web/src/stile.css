@@ -7781,3 +7781,46 @@ kbd {
   min-width: 0;
   max-width: 16rem;
 }
+
+/* Che cosa arriva a ciascun motore (ADR 0078): una colonna per motore. */
+.tabella-motori {
+  overflow-x: auto;
+  font-size: 0.875rem;
+}
+
+.tabella-motori table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.tabella-motori th,
+.tabella-motori td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--bordo);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabella-motori thead th {
+  color: var(--tenue);
+  font-weight: 500;
+}
+
+.stato-motore.disponibile {
+  color: var(--bene);
+}
+
+.stato-motore.parziale {
+  color: var(--attesa);
+}
+
+.stato-motore.non-disponibile,
+.stato-motore.spenta {
+  color: var(--tenue);
+}
+
+.note-motori {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--tenue);
+}

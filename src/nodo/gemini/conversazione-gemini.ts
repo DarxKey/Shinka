@@ -258,7 +258,7 @@ export class ConversazioneGemini implements PortaConversazione {
   async #serverMcp(): Promise<ServerMcpAcp[]> {
     const tutti = { ...this.#cfg.strumentiNostri?.(), [SPAZIO_SFONDO]: strumentiInSfondo(this.#inSfondo) };
     if (this.#cfg.estensioni !== undefined) {
-      const { server: delleEstensioni, nonPartite } = await this.#cfg.estensioni.server();
+      const { server: delleEstensioni, nonPartite } = await this.#cfg.estensioni.server(undefined, "gemini");
       for (const { nome, motivo } of nonPartite) this.#cfg.alEvento({ tipo: "errore", messaggio: `L'estensione "${nome}" non è partita in questa conversazione: ${motivo}` });
       Object.assign(tutti, delleEstensioni);
     }
@@ -297,7 +297,7 @@ export class ConversazioneGemini implements PortaConversazione {
       try {
         const mcpServers = await this.#serverMcp();
         const istruzioni = this.#istruzioni();
-        const plugin = [...(this.#cfg.cartellaSkill === undefined ? [] : [this.#cfg.cartellaSkill]), ...(this.#cfg.estensioni?.plugin() ?? [])];
+        const plugin = [...(this.#cfg.cartellaSkill === undefined ? [] : [this.#cfg.cartellaSkill]), ...(this.#cfg.estensioni?.plugin(undefined, "gemini") ?? [])];
         this.#skill = await cartellaDelleSkill(plugin);
         const comune = {
           cwd: this.#cfg.cartella,

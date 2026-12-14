@@ -388,6 +388,10 @@ _Avoid_: executor, esecutore, worker
 Un tema, delle pagine e dei pulsanti che cambiano l'aspetto di Shinka o le aggiungono funzioni: li scrive Claude, li conferma il proprietario, e stanno tra i dati del centro, non nel codice. Le pagine girano in un recinto e parlano con Shinka solo per leggerne lo stato e mandare messaggi.
 _Avoid_: plugin dell'interfaccia, widget, skin
 
+**Variante** (di un'estensione):
+La forma di un'estensione che un motore riceve al posto di quella comune, quando l'autore ne prevede una per lui: per esempio il plugin con gli hook per Claude Code, o il server con il profilo di Codex. Un'estensione resta una voce sola, per tutti i motori (ADR 0078).
+_Avoid_: profilo, versione per motore
+
 **Modello locale**:
 Un modello che gira su una macchina del proprietario, con un server che parla come l'API di Anthropic (per esempio Qwen con llama-server): il nodo lo accende quando una conversazione lo sceglie e lo spegne dopo dieci minuti fermo. Il proprietario lo vede e lo aggiunge nelle Impostazioni, accanto a Claude e a Codex; nel registro del centro è una voce dell'elenco delle estensioni (ADR 0072). Messo in rete dal proprietario, lo usano anche la Home e i progetti degli altri ambienti, con una chiave che Shinka tiene per sé.
 _Avoid_: LLM locale, modello offline

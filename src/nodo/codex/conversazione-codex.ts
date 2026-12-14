@@ -258,15 +258,17 @@ export class ConversazioneCodex implements PortaConversazione {
     return this.#strumenti;
   }
 
+  /** Le skill di Shinka e quelle dei plugin accesi (ADR 0078): Codex le legge dalle loro cartelle. */
   async #indicaLeSkill(cliente: ClienteAppServer): Promise<void> {
-    if (this.#cfg.cartellaSkill === undefined) return;
-    await cliente.richiedi("skills/extraRoots/set", { extraRoots: [join(this.#cfg.cartellaSkill, "skills")] }, 20_000).catch(() => {});
+    const radici = [...(this.#cfg.cartellaSkill === undefined ? [] : [this.#cfg.cartellaSkill]), ...(this.#cfg.estensioni?.plugin(undefined, "codex") ?? [])].map((cartella) => join(cartella, "skills"));
+    if (radici.length === 0) return;
+    await cliente.richiedi("skills/extraRoots/set", { extraRoots: radici }, 20_000).catch(() => {});
   }
 
   /** I server delle estensioni accese, nella forma della configurazione di Codex. */
   async #serverDelleEstensioni(): Promise<Record<string, unknown>> {
     if (this.#cfg.estensioni === undefined) return {};
-    const { server, nonPartite } = await this.#cfg.estensioni.server();
+    const { server, nonPartite } = await this.#cfg.estensioni.server(undefined, "codex");
     for (const { nome, motivo } of nonPartite) {
       this.#cfg.alEvento({ tipo: "errore", messaggio: `L'estensione "${nome}" non è partita in questa conversazione: ${motivo}` });
     }

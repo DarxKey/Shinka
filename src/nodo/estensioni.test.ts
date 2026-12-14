@@ -337,3 +337,48 @@ test("ciò che un plugin porta in una forma che Shinka non conosce viene nominat
     "altri file e cartelle (mie-skill, scripts, settings.json)",
   ]);
 });
+
+test("ogni motore riceve la sua variante; a Codex e Gemini vanno i server dei plugin; uno stesso server non si dà due volte (ADR 0078)", async (t) => {
+  const { repository, primo } = await repositoryDiProva(t);
+  const cartella = await cartellaDiProva(t);
+  const estensioni = new EstensioniInAmbiente({ cartella, radiceProgetti: cartella, apriHarness: harnessDiProva().apri });
+  // Come Context Mode: un server per tutti, il plugin per Claude, il profilo suo per Codex.
+  const contesto: EstensioneDistribuita = {
+    id: "id-contesto",
+    nome: "contesto",
+    definizione: { tipo: "mcp-locale", comando: "npx", argomenti: ["contesto", "server"], variabili: {} },
+    varianti: {
+      claude: { tipo: "plugin", repository, commit: primo },
+      codex: { tipo: "mcp-locale", comando: "npx", argomenti: ["contesto", "server", "--agent", "codex"], variabili: {} },
+    },
+    chiavi: [],
+  };
+  // Un plugin per tutti, che dichiara il server «interno», e un'estensione con lo stesso nome.
+  const plugin: EstensioneDistribuita = { id: "id-plugin", nome: "di-prova", definizione: { tipo: "plugin", repository, commit: primo }, chiavi: [] };
+  const interno: EstensioneDistribuita = { id: "id-interno", nome: "interno", definizione: { tipo: "mcp-locale", comando: "node", argomenti: ["interno.js"], variabili: {} }, chiavi: [] };
+  await estensioni.imposta([contesto, plugin, interno]);
+  const radiceVariante = join(cartella, "plugin", `id-contesto-claude-${primo.slice(0, 12)}`);
+  const radicePlugin = join(cartella, "plugin", `id-plugin-${primo.slice(0, 12)}`);
+
+  // Claude: il plugin della variante e quello comune; il server «contesto» no, l'ha la variante;
+  // «interno» nemmeno, perché lo avvia già il plugin.
+  assert.deepEqual(estensioni.plugin(undefined, "claude").sort(), [radicePlugin, radiceVariante].sort());
+  assert.deepEqual(Object.keys((await estensioni.server(undefined, "claude")).server), []);
+  // Codex: il suo profilo, e i server dei plugin dati da Shinka; «interno» è quello dell'estensione.
+  const codex = (await estensioni.server(undefined, "codex")).server;
+  assert.deepEqual(Object.keys(codex).sort(), ["contesto", "interno"]);
+  assert.deepEqual((codex.contesto as { args: string[] }).args, ["contesto", "server", "--agent", "codex"]);
+  assert.deepEqual((codex.interno as { args: string[] }).args, ["interno.js"]);
+  assert.deepEqual(estensioni.plugin(undefined, "codex"), [radicePlugin]);
+  // Gemini: la definizione comune.
+  const gemini = (await estensioni.server(undefined, "gemini")).server;
+  assert.deepEqual((gemini.contesto as { args: string[] }).args, ["contesto", "server"]);
+
+  // Senza l'estensione «interno», a Codex va il server del plugin, con la sua cartella.
+  await estensioni.imposta([plugin]);
+  const delPlugin = (await estensioni.server(undefined, "codex")).server.interno as { command: string; env: Record<string, string> };
+  assert.equal(delPlugin.command, "node");
+  assert.equal(delPlugin.env.CLAUDE_PLUGIN_ROOT, radicePlugin);
+  // Spenta la variante, la sua cartella non resta.
+  assert.ok(!existsSync(radiceVariante));
+});

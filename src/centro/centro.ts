@@ -106,8 +106,8 @@ import { VOCE_MEMORIA_MASSIMA } from "../protocollo/memoria.ts";
 import type { DettaglioVault } from "../protocollo/vault.ts";
 import type { Proposte } from "./proposte.ts";
 import type { SviluppoDiShinka } from "./sviluppo.ts";
-import type { EsitoAccensione, Estensioni } from "./estensioni.ts";
-import { leggiEsitoProva, leggiEstensioniDellAmbiente } from "../protocollo/estensioni.ts";
+import type { DefinizioneScritta, EsitoAccensione, Estensioni } from "./estensioni.ts";
+import { leggiEsitoProva, leggiEstensioniDellAmbiente, type DefinizioneEstensione } from "../protocollo/estensioni.ts";
 import type { StatoHome } from "./stato-home.ts";
 import type { TerminaliDeiProgetti } from "./terminali.ts";
 import { ImmaginiEsterne } from "./immagini-esterne.ts";
@@ -1009,10 +1009,12 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
       const proposte: string[] = [];
       const saltate: { nome: string; motivo: string }[] = [];
       for (const una of letto.motori) {
-        const definizione = una.definizione.tipo === "plugin"
-          ? { tipo: "plugin" as const, repository: una.definizione.repository, riferimento: una.definizione.commit, ...(una.definizione.cartella === undefined ? {} : { cartella: una.definizione.cartella }) }
-          : una.definizione;
-        const esito = await opzioni.estensioni!.proponi({ nome: una.nome, descrizione: una.descrizione, idAmbiente, definizione, chiavi: una.chiavi });
+        const scritta = (definizione: DefinizioneEstensione): DefinizioneScritta =>
+          definizione.tipo === "plugin"
+            ? { tipo: "plugin" as const, repository: definizione.repository, riferimento: definizione.commit, ...(definizione.cartella === undefined ? {} : { cartella: definizione.cartella }) }
+            : definizione;
+        const varianti = una.varianti === undefined ? undefined : Object.fromEntries(Object.entries(una.varianti).map(([motore, definizione]) => [motore, scritta(definizione)]));
+        const esito = await opzioni.estensioni!.proponi({ nome: una.nome, descrizione: una.descrizione, idAmbiente, definizione: scritta(una.definizione), chiavi: una.chiavi, ...(varianti === undefined ? {} : { varianti }) });
         if ("motivo" in esito) saltate.push({ nome: una.nome, motivo: esito.motivo });
         else proposte.push(una.nome);
       }

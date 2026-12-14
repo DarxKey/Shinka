@@ -5,7 +5,8 @@
  * Nell'altra Shinka ciascuna diventa una scheda da confermare.
  */
 
-import { leggiDefinizione, type DefinizioneEstensione } from "./estensioni.ts";
+import { leggiDefinizione, leggiVarianti, type DefinizioneEstensione } from "./estensioni.ts";
+import type { Motore } from "./impostazioni.ts";
 import { leggiRichiestaInterfaccia, type RichiestaInterfaccia } from "./interfaccia.ts";
 
 export const FORMATO_SCAMBIO = "shinka-estensioni";
@@ -18,6 +19,8 @@ export interface EstensioneDaScambiare {
   definizione: DefinizioneEstensione;
   /** I nomi delle chiavi che vuole dal vault: i valori li scrive il proprietario dell'altra Shinka. */
   chiavi: string[];
+  /** Le definizioni per motore, se ne ha (ADR 0078). */
+  varianti?: Partial<Record<Motore, DefinizioneEstensione>>;
 }
 
 export interface FileDiEstensioni {
@@ -50,7 +53,8 @@ export function leggiFileDiEstensioni(valore: unknown): FileDiEstensioni | { mot
     if (typeof una.nome !== "string" || typeof una.descrizione !== "string" || definizione === undefined || chiavi === undefined) {
       return { motivo: `Il file è rovinato: l'estensione ${typeof una.nome === "string" ? `«${una.nome}»` : "senza nome"} non si legge.` };
     }
-    motori.push({ nome: una.nome, descrizione: una.descrizione, definizione, chiavi });
+    const varianti = leggiVarianti(una.varianti);
+    motori.push({ nome: una.nome, descrizione: una.descrizione, definizione, chiavi, ...(varianti === undefined ? {} : { varianti }) });
   }
   const interfaccia: RichiestaInterfaccia[] = [];
   for (const voce of campi.interfaccia) {

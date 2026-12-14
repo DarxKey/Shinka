@@ -27,7 +27,9 @@ import {
   type EsitoProva,
   type EstensioneDistribuita,
   type EstensioniDellAmbiente,
+  definizionePer,
 } from "../protocollo/estensioni.ts";
+import type { Motore } from "../protocollo/impostazioni.ts";
 
 type DefinizionePlugin = Extract<DefinizioneEstensione, { tipo: "plugin" }>;
 
@@ -351,6 +353,37 @@ async function dichiarato(radice: string, voce: unknown): Promise<unknown> {
   return dentro.startsWith("..") || isAbsolute(dentro) ? undefined : leggiJson(file);
 }
 
+/**
+ * I server MCP che un plugin dichiara, pronti per un motore che non è Claude Code (ADR 0078): Claude
+ * li avvia da sé, gli altri motori li ricevono da Shinka. `${CLAUDE_PLUGIN_ROOT}` diventa la cartella
+ * del plugin, come la sostituisce Claude Code.
+ */
+export async function serverDelPlugin(radice: string): Promise<Record<string, McpServerConfig>> {
+  const manifesto = oggetto(await leggiJson(join(radice, ".claude-plugin", "plugin.json"))) ?? {};
+  const dichiarati = { ...serverDichiarati(await leggiJson(join(radice, ".mcp.json"))), ...serverDichiarati(await dichiarato(radice, manifesto.mcpServers)) };
+  const sostituisci = (valore: string): string => valore.replaceAll("${CLAUDE_PLUGIN_ROOT}", radice);
+  const esito: Record<string, McpServerConfig> = {};
+  for (const [nome, valore] of Object.entries(dichiarati)) {
+    const campi = oggetto(valore);
+    if (campi === undefined) continue;
+    if (typeof campi.url === "string" && (campi.type === "http" || campi.type === "sse")) {
+      const intestazioni = oggetto(campi.headers);
+      esito[nome] = { type: campi.type, url: sostituisci(campi.url), ...(intestazioni === undefined ? {} : { headers: Object.fromEntries(Object.entries(intestazioni).map(([chiave, voce]) => [chiave, String(voce)])) }) };
+    } else if (typeof campi.command === "string") {
+      const argomenti = Array.isArray(campi.args) ? campi.args.map((uno) => sostituisci(String(uno))) : [];
+      const ambiente = Object.fromEntries(Object.entries(oggetto(campi.env) ?? {}).map(([chiave, voce]) => [chiave, sostituisci(String(voce))]));
+      esito[nome] = { command: sostituisci(campi.command), args: argomenti, env: { ...ambiente, CLAUDE_PLUGIN_ROOT: radice } };
+    }
+  }
+  return esito;
+}
+
+function serverDichiarati(dichiarati: unknown): Record<string, unknown> {
+  const dentro = oggetto(dichiarati);
+  if (dentro === undefined) return {};
+  return oggetto(dentro.mcpServers) ?? dentro;
+}
+
 /** Che cosa c'è dentro un plugin: lo dicono i suoi file, senza eseguire nulla. */
 export async function leggiContenutoPlugin(radice: string): Promise<ContenutoPlugin> {
   const manifesto = oggetto(await leggiJson(join(radice, ".claude-plugin", "plugin.json"))) ?? {};
@@ -430,12 +463,19 @@ export interface ServerDelleEstensioni {
   nonPartite: { nome: string; motivo: string }[];
 }
 
-/** Da dove una conversazione prende le estensioni dell'ambiente in cui gira, ogni volta che il suo processo parte. */
+/**
+ * Da dove una conversazione prende le estensioni dell'ambiente in cui gira, ogni volta che il suo
+ * processo parte. `motore` è chi le userà (ADR 0078): ciascuno riceve la sua variante, se l'estensione
+ * ne ha una; senza, vale Claude Code.
+ */
 export interface FonteEstensioni {
   /** Le cartelle dei plugin accesi; con `solo`, di quelli con quei nomi soltanto. */
-  plugin(solo?: readonly string[]): string[];
-  /** I server accesi, con le chiavi chieste al vault in quel momento; con `solo`, quelli con quei nomi soltanto. */
-  server(solo?: readonly string[]): Promise<ServerDelleEstensioni>;
+  plugin(solo?: readonly string[], motore?: Motore): string[];
+  /**
+   * I server accesi, con le chiavi chieste al vault in quel momento; con `solo`, quelli con quei nomi
+   * soltanto. A un motore che non è Claude Code vanno anche i server dei suoi plugin.
+   */
+  server(solo?: readonly string[], motore?: Motore): Promise<ServerDelleEstensioni>;
 }
 
 /**
@@ -445,8 +485,8 @@ export interface FonteEstensioni {
  */
 export function soloLeScelte(fonte: FonteEstensioni, scelte: () => readonly string[] | undefined): FonteEstensioni {
   return {
-    plugin: () => fonte.plugin(scelte()),
-    server: () => fonte.server(scelte()),
+    plugin: (_solo, motore) => fonte.plugin(scelte(), motore),
+    server: (_solo, motore) => fonte.server(scelte(), motore),
   };
 }
 
@@ -500,17 +540,22 @@ export class EstensioniInAmbiente implements FonteEstensioni {
     this.#accese = estensioni;
     this.modelliLocali.imposta(estensioni);
     const cartelle = new Set<string>();
-    for (const id of [...this.#pluginPronti.keys()]) {
-      if (!estensioni.some((una) => una.id === id)) this.#pluginPronti.delete(id);
+    for (const chiave of [...this.#pluginPronti.keys()]) {
+      if (!estensioni.some((una) => chiave === una.id || chiave.startsWith(`${una.id}-`))) this.#pluginPronti.delete(chiave);
     }
     for (const estensione of estensioni) {
-      if (estensione.definizione.tipo !== "plugin") continue;
-      cartelle.add(cartellaDelPlugin(estensione.id, estensione.definizione));
-      const preso = await preparaPlugin(this.#cartellaPlugin, estensione.id, estensione.definizione, this.#o.git).catch(
-        (errore: unknown) => ({ motivo: inParole(errore) }),
-      );
-      if ("radice" in preso) this.#pluginPronti.set(estensione.id, preso.radice);
-      else this.#pluginPronti.delete(estensione.id);
+      // Il plugin della definizione comune e quelli delle varianti per motore: ognuno nella sua cartella.
+      const daPrendere: [string, DefinizioneEstensione][] = [
+        [estensione.id, estensione.definizione],
+        ...Object.entries(estensione.varianti ?? {}).map(([motore, definizione]): [string, DefinizioneEstensione] => [`${estensione.id}-${motore}`, definizione]),
+      ];
+      for (const [chiave, definizione] of daPrendere) {
+        if (definizione.tipo !== "plugin") continue;
+        cartelle.add(cartellaDelPlugin(chiave, definizione));
+        const preso = await preparaPlugin(this.#cartellaPlugin, chiave, definizione, this.#o.git).catch((errore: unknown) => ({ motivo: inParole(errore) }));
+        if ("radice" in preso) this.#pluginPronti.set(chiave, preso.radice);
+        else this.#pluginPronti.delete(chiave);
+      }
     }
     // Ciò che non è più acceso qui non resta sul disco.
     for (const voce of await nomiIn(this.#cartellaPlugin, (nome, eCartella) => (eCartella ? nome : undefined))) {
@@ -519,19 +564,39 @@ export class EstensioniInAmbiente implements FonteEstensioni {
     if (JSON.stringify([this.#accese, [...this.#pluginPronti]]) !== prima) this.#o.alCambio?.();
   }
 
-  plugin(solo?: readonly string[]): string[] {
+  /** La cartella del plugin che un motore riceve da quell'estensione, se è un plugin ed è pronto. */
+  #pluginPer(estensione: EstensioneDistribuita, motore: Motore): string | undefined {
+    if (definizionePer(estensione, motore).tipo !== "plugin") return undefined;
+    return this.#pluginPronti.get(estensione.varianti?.[motore] === undefined ? estensione.id : `${estensione.id}-${motore}`);
+  }
+
+  plugin(solo?: readonly string[], motore: Motore = "claude"): string[] {
     return this.#scelte(solo)
-      .map((una) => this.#pluginPronti.get(una.id))
+      .map((una) => this.#pluginPer(una, motore))
       .filter((cartella): cartella is string => cartella !== undefined);
   }
 
-  async server(solo?: readonly string[]): Promise<ServerDelleEstensioni> {
+  async server(solo?: readonly string[], motore: Motore = "claude"): Promise<ServerDelleEstensioni> {
     const esito: ServerDelleEstensioni = { server: {}, nonPartite: [] };
-    for (const estensione of this.#scelte(solo)) {
-      if (estensione.definizione.tipo === "plugin" || estensione.definizione.tipo === "modello-locale") continue;
-      const pronto = await this.#configura(estensione);
+    const scelte = this.#scelte(solo);
+    // I server che i plugin dati a questo motore dichiarano: uno stesso server non si dà due volte.
+    const delPlugin: Record<string, McpServerConfig> = {};
+    for (const estensione of scelte) {
+      const radice = this.#pluginPer(estensione, motore);
+      if (radice !== undefined) Object.assign(delPlugin, await serverDelPlugin(radice).catch(() => ({})));
+    }
+    for (const estensione of scelte) {
+      const definizione = definizionePer(estensione, motore);
+      if (definizione.tipo === "plugin" || definizione.tipo === "modello-locale") continue;
+      // Claude Code avvia da sé i server dei suoi plugin: un'estensione con lo stesso server sarebbe un doppione.
+      if (motore === "claude" && estensione.nome in delPlugin) continue;
+      const pronto = await this.#configura(estensione, definizione);
       if ("motivo" in pronto) esito.nonPartite.push({ nome: estensione.nome, motivo: pronto.motivo });
       else esito.server[estensione.nome] = pronto.configurazione;
+    }
+    // Agli altri motori i server dei plugin li dà Shinka; un'estensione con lo stesso nome vale di più.
+    if (motore !== "claude") {
+      for (const [nome, configurazione] of Object.entries(delPlugin)) if (!(nome in esito.server)) esito.server[nome] = configurazione;
     }
     return esito;
   }
@@ -542,6 +607,7 @@ export class EstensioniInAmbiente implements FonteEstensioni {
 
   async #configura(
     estensione: EstensioneDistribuita,
+    definizione: DefinizioneEstensione = estensione.definizione,
   ): Promise<{ configurazione: McpServerConfig } | { motivo: string; perLeChiavi?: true }> {
     let chiavi: Record<string, string> = {};
     if (estensione.chiavi.length > 0) {
@@ -552,7 +618,7 @@ export class EstensioniInAmbiente implements FonteEstensioni {
       if (mancano.length > 0) return { motivo: `nel vault manca la chiave ${mancano.join(", ")}`, perLeChiavi: true };
       chiavi = Object.fromEntries(estensione.chiavi.map((nome) => [nome, consegnate.valori[nome] ?? ""]));
     }
-    const configurazione = configurazioneDelServer(estensione.definizione, chiavi);
+    const configurazione = configurazioneDelServer(definizione, chiavi);
     return configurazione === undefined ? { motivo: "non è un server" } : { configurazione };
   }
 

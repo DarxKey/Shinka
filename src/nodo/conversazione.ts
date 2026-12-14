@@ -548,7 +548,7 @@ export class Conversazione implements PortaConversazione {
         this.#idSessione,
         this.#impostazioni,
         this.#chiediPermesso,
-        estensioni?.plugin() ?? [],
+        estensioni?.plugin(undefined, "claude") ?? [],
         this.#aspettaIlProprietario,
         this.#domande.poni,
         { pronto: () => this.#modifiche.pronto(), prima: (percorso) => this.#modifiche.prima(percorso) },
@@ -710,7 +710,7 @@ export class Conversazione implements PortaConversazione {
   async #accendiEstensioni(sessione: Query, estensioni: FonteEstensioni): Promise<void> {
     const nonPartite: { nome: string; motivo: string }[] = [];
     try {
-      const pronte = await conScadenza(estensioni.server(), ATTESA_ESTENSIONI_MS);
+      const pronte = await conScadenza(estensioni.server(undefined, "claude"), ATTESA_ESTENSIONI_MS);
       nonPartite.push(...pronte.nonPartite);
       if (Object.keys(pronte.server).length > 0) {
         // L'harness sostituisce tutti i server che gli sono stati dati da noi: vanno ripetuti anche i nostri.

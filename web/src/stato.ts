@@ -6,9 +6,9 @@
 import { conICampiNuovi, type ComandoDiEstensione, type PaginaDiEstensione, type ParteCambiata, type PulsanteDiEstensione } from "../../src/protocollo/interfaccia.ts";
 import type { Immagine } from "../../src/protocollo/allegati.ts";
 import type { EstensioniDegliAmbienti, SkillDiPartenza } from "../../src/protocollo/avvio-progetto.ts";
-import type { ContenutoPlugin, DefinizioneEstensione } from "../../src/protocollo/estensioni.ts";
+import type { ContenutoPlugin, DefinizioneEstensione, VarianteEstensione } from "../../src/protocollo/estensioni.ts";
 import type { Domanda, EsitoApprovazione, EsitoDomande, EventoConversazione, FileDaPortare } from "../../src/protocollo/eventi.ts";
-import type { ImpostazioniConversazione, ModelloDisponibile, StatoConversazione } from "../../src/protocollo/impostazioni.ts";
+import type { ImpostazioniConversazione, ModelloDisponibile, Motore, StatoConversazione } from "../../src/protocollo/impostazioni.ts";
 import type { DecisioneModifiche, FileModificato } from "../../src/protocollo/modifiche.ts";
 import type { Attivita } from "../../src/protocollo/attivita.ts";
 import { AGGIORNA_COMPITO, CREA_COMPITO, numeroDelCompito, STRUMENTI_DELLA_LISTA, STRUMENTO_LISTA_INTERA } from "../../src/protocollo/cose-da-fare.ts";
@@ -146,6 +146,8 @@ export type Elemento =
       idAmbiente: string;
       nomeAmbiente: string;
       contenuto?: ContenutoPlugin;
+      varianti?: Partial<Record<Motore, VarianteEstensione>>;
+      sostituisce?: string[];
       avvisi: string[];
       /** Vero se è già nell'elenco, e si tratta di accenderla in un altro ambiente. */
       giaInElenco?: true;
@@ -653,6 +655,8 @@ export function applica(stato: StatoChat, evento: EventoConversazione): StatoCha
         idAmbiente: evento.idAmbiente,
         nomeAmbiente: evento.nomeAmbiente,
         ...(evento.contenuto === undefined ? {} : { contenuto: evento.contenuto }),
+        ...(evento.varianti === undefined ? {} : { varianti: evento.varianti }),
+        ...(evento.sostituisce === undefined ? {} : { sostituisce: evento.sostituisce }),
         avvisi: evento.avvisi,
         ...(evento.giaInElenco === true ? { giaInElenco: true as const } : {}),
       });

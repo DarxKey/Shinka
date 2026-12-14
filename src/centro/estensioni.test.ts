@@ -666,3 +666,39 @@ test("il proprietario aggiunge un modello locale dalle Impostazioni: provato e a
   assert.match(JSON.stringify(await estensioni.aggiungiModelloLocale({ nome: "gemma", descrizione: "", idAmbiente: CENTRO, definizione })), /c'è già/);
   assert.deepEqual(estensioni.daEsportare(), []);
 });
+
+test("un'estensione con le varianti per motore: la scheda dice che cosa arriva a ciascuno, la prova le avvia tutte, e prende il posto dei doppioni (ADR 0078)", async (t) => {
+  const { banco, estensioni } = await conEstensioni(t);
+  // Prima due voci separate della stessa cosa, come Context Mode: una per Codex, una per Gemini.
+  await estensioni.conferma(await proposta(estensioni, { ...METEO, nome: "meteo-codex", definizione: { ...LOCALE, argomenti: ["meteo.js", "--agent", "codex"] } }));
+  await estensioni.conferma(await proposta(estensioni, { ...METEO, nome: "meteo-gemini", definizione: { ...LOCALE, argomenti: ["meteo.js", "--agent", "gemini"] } }));
+  assert.deepEqual(estensioni.stato().estensioni.map((una) => una.nome), ["meteo-codex", "meteo-gemini"]);
+  const avviatiPrima = banco.harnessEstensioni.avviati.length;
+
+  const sconosciuta = await estensioni.proponi({ ...METEO, sostituisce: ["non-c-e"] });
+  assert.ok("motivo" in sconosciuta && /non c'è un'estensione "non-c-e"/.test(sconosciuta.motivo));
+  const id = await proposta(estensioni, {
+    ...METEO,
+    definizione: { ...LOCALE, argomenti: ["meteo.js"] },
+    varianti: { codex: { ...LOCALE, argomenti: ["meteo.js", "--agent", "codex"] }, gemini: { ...LOCALE, argomenti: ["meteo.js", "--agent", "gemini"] } },
+    sostituisce: ["meteo-codex", "meteo-gemini"],
+  });
+  const scheda = eventi(banco, "estensione-proposta").at(-1);
+  assert.deepEqual(scheda?.varianti?.codex?.definizione, { ...LOCALE, argomenti: ["meteo.js", "--agent", "codex"] });
+  assert.deepEqual(scheda?.sostituisce, ["meteo-codex", "meteo-gemini"]);
+  assert.ok(scheda?.avvisi.some((avviso) => /Prende il posto di "meteo-codex", "meteo-gemini"/.test(avviso)));
+
+  assert.equal((await estensioni.conferma(id))?.stato, "accesa");
+  // Provate la comune e le due varianti; i doppioni sono tolti.
+  assert.deepEqual(
+    banco.harnessEstensioni.avviati.slice(avviatiPrima).map((avviato) => (avviato.meteo as { args: string[] }).args.join(" ")),
+    ["meteo.js", "meteo.js --agent codex", "meteo.js --agent gemini"],
+  );
+  assert.deepEqual(estensioni.stato().estensioni.map((una) => una.nome), ["meteo"]);
+  const [meteo] = estensioni.stato().estensioni;
+  assert.deepEqual(Object.keys(meteo?.varianti ?? {}), ["codex", "gemini"]);
+  // Ai nodi arrivano le definizioni per motore.
+  assert.deepEqual(estensioni.accese(CENTRO)[0]?.varianti?.gemini, { ...LOCALE, argomenti: ["meteo.js", "--agent", "gemini"] });
+  // E viaggiano nel file da portare in un'altra Shinka.
+  assert.deepEqual(Object.keys(estensioni.daEsportare()[0]?.varianti ?? {}), ["codex", "gemini"]);
+});
