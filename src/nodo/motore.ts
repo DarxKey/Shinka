@@ -178,6 +178,10 @@ class ConversazioneConMotore implements PortaConversazione {
       if (modelli !== undefined) this.#modelli.ricorda(motore, modelli);
       this.#cfg.alEvento({ tipo: "stato", stato: { ...resto, motore: this.#motore, ...this.#elencoModelli() } });
       if (modelli !== undefined) this.#sondaGliAltri();
+      // Una chat locale non riferisce il catalogo dell'accesso. Lo chiediamo alle sonde una sola volta.
+      else if (!this.#sondaggioChiesto && estensioneDelModello(this.#impostazioni.modello) !== undefined) {
+        this.#rileggiModelli();
+      }
       return;
     }
     this.#cfg.alEvento(evento);

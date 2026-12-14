@@ -578,7 +578,7 @@ export class Conversazione implements PortaConversazione {
     // L'harness dice di essere partito solo con il primo messaggio, ma risponde già: modelli,
     // comandi, contesto e limiti del piano si chiedono subito, così il proprietario li vede
     // appena apre la conversazione, prima di scrivere.
-    void this.#riferisciStato(sessione, true);
+    void this.#riferisciStato(sessione, locale === undefined ? "catalogo" : "locale");
     return coda;
   }
 
@@ -601,7 +601,7 @@ export class Conversazione implements PortaConversazione {
             this.#idSessione = messaggio.session_id;
             this.#cfg.alIdSessione(messaggio.session_id);
           }
-          void this.#riferisciStato(sessione, true);
+          void this.#riferisciStato(sessione, locale === undefined ? "catalogo" : "locale");
           continue;
         }
         if (
@@ -802,7 +802,7 @@ export class Conversazione implements PortaConversazione {
   }
 
   /** Chiede all'harness come sta la conversazione e lo riferisce: modello, contesto, limiti del piano. */
-  async #riferisciStato(sessione: Query, ancheModelli: boolean): Promise<void> {
+  async #riferisciStato(sessione: Query, avvio: "catalogo" | "locale" | false): Promise<void> {
     const stato: StatoConversazione = {};
     try {
       const contesto = await sessione.getContextUsage({ detail: "summary" });
@@ -836,7 +836,7 @@ export class Conversazione implements PortaConversazione {
     } catch {
       // Funzione sperimentale dell'harness: se manca, i limiti semplicemente non si vedono.
     }
-    if (ancheModelli) {
+    if (avvio) {
       try {
         // I comandi per il menu "/" del campo di scrittura.
         stato.comandi = (await sessione.supportedCommands()).map((comando) => ({
@@ -847,6 +847,10 @@ export class Conversazione implements PortaConversazione {
       } catch {
         // Senza elenco il menu "/" resta vuoto: i comandi si possono scrivere lo stesso.
       }
+    }
+    // Nel processo locale Claude Code chiama tutti gli alias col nome del server.
+    // Questo elenco non è quello dell'abbonamento, condiviso fra le conversazioni.
+    if (avvio === "catalogo") {
       try {
         stato.modelli = (await sessione.supportedModels()).map((modello) => ({
           valore: modello.value,

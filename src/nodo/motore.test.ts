@@ -303,3 +303,16 @@ test("al cambio di motore la memoria arriva intera al nuovo, e non passa tagliat
   assert.ok(passaggio.includes("Proprietario: Ricordati la parola mela."));
   assert.ok(!passaggio.includes("Memoria del proprietario"));
 });
+
+test("una chat avviata direttamente su Qwen mostra i modelli degli accessi e una sola voce locale", async () => {
+  const { aperte, eventi, sondati } = prepara({ modello: "locale:qwen", permessi: "chiedi" }, undefined, "claude", {
+    locali: [{ motore: "claude", valore: "locale:qwen", nome: "Qwen", descrizione: "" }],
+    sonda: async (motore) => motore === "gemini" ? undefined : [{ valore: motore, nome: motore, descrizione: "" }],
+  });
+  for (let i = 0; i < 2; i++) aperte[0]?.cfg.alEvento({ tipo: "stato", stato: { modello: "qwen-prova" } });
+  await attesa();
+  const ultimo = eventi.at(-1);
+  assert.ok(ultimo?.tipo === "stato");
+  assert.deepEqual(ultimo.stato.modelli?.map((m) => m.valore), ["claude", "codex", "locale:qwen"]);
+  assert.equal(sondati.length, 3);
+});

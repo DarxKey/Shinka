@@ -25,7 +25,7 @@ function harnessCheLegge(prompt: string | AsyncIterable<SDKUserMessage>, letti: 
     getContextUsage: async () => ({ model: "qwen-prova", categories: [], totalTokens: 10, maxTokens: 98_304, percentage: 0 }),
     usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({}),
     supportedCommands: async () => [],
-    supportedModels: async () => [],
+    supportedModels: async () => ["opus", "sonnet", "haiku"].map((value) => ({ value, displayName: "qwen-prova", description: "" })),
   };
   return finto as unknown as Query;
 }
@@ -88,6 +88,8 @@ test("con un modello locale Claude Code parla con il suo server, e il primo mess
   assert.equal(opzioni?.strictMcpConfig, true);
 
   await new Promise((fatto) => setTimeout(fatto, 100));
+  await finche(() => eventi.some((e) => e.tipo === "stato" && e.stato.comandi !== undefined), "arriva lo stato del processo");
+  assert.ok(!eventi.some((e) => e.tipo === "stato" && e.stato.modelli !== undefined), "gli alias locali non sostituiscono il catalogo Claude");
   assert.equal(letti.length, 0, "il messaggio aspetta il server");
   accendi();
   await finche(() => letti.length === 1, "il messaggio parte quando il server risponde");
@@ -154,7 +156,7 @@ test("il picco della scheda video arriva prima della fine del turno, che chiude 
       getContextUsage: async () => ({ model: "qwen-prova", categories: [], totalTokens: 10, maxTokens: 98_304, percentage: 0 }),
       usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({}),
       supportedCommands: async () => [],
-      supportedModels: async () => [],
+      supportedModels: async () => ["opus", "sonnet", "haiku"].map((value) => ({ value, displayName: "qwen-prova", description: "" })),
     };
     return finto as unknown as Query;
   };
