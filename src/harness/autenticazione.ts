@@ -65,12 +65,20 @@ export interface ServerDelModelloLocale {
   uscita: number;
   /** La chiave che il server vuole, se è in rete (ADR 0053). */
   chiave?: string;
+  /** Vero solo se è accertato che il server regge Tool Search (ADR 0084). */
+  ricercaStrumenti?: true;
 }
 
 /**
  * Ambiente da passare al processo dell'harness che parla con un modello locale: l'indirizzo del
  * server, un gettone che il server non controlla, e il modello per ogni ruolo. Qui il piano non c'è
  * e una chiave a consumo non serve: quelle dell'ambiente si tolgono, perché non escano dalla macchina.
+ *
+ * Tool Search è spento (ADR 0084): con Tool Search Claude Code manda blocchi `tool_reference`, che i
+ * template di llama.cpp non conoscono (Inkling 2 Mini rispondeva HTTP 500, e Claude Code ritenta solo
+ * dopo un 400 o un 422). Spento, ogni strumento MCP arriva con il suo schema intero, e in una sessione
+ * ripresa Claude Code stesso sostituisce i `tool_reference` di prima con un testo. Si accende solo
+ * per un server che lo regge, segnato nella definizione.
  */
 export function ambientePerModelloLocale(server: ServerDelModelloLocale, ambiente: Ambiente = process.env): Ambiente {
   const risultato: Ambiente = { ...ambiente };
@@ -89,5 +97,6 @@ export function ambientePerModelloLocale(server: ServerDelModelloLocale, ambient
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(server.uscita),
     API_TIMEOUT_MS: "3600000",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    ENABLE_TOOL_SEARCH: server.ricercaStrumenti === true ? "true" : "false",
   };
 }

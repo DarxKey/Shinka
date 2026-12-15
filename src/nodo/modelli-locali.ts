@@ -31,6 +31,8 @@ export interface PresaDelModello {
   porta?: number;
   /** La chiave che il server vuole, se è in rete. */
   chiave?: string;
+  /** Vero solo se il server regge Tool Search (ADR 0084). */
+  ricercaStrumenti?: true;
   contesto: number;
   uscita: number;
   /** Si risolve quando il server risponde; si rifiuta, con il motivo, se non parte. */
@@ -291,6 +293,7 @@ export class ModelliLocali implements FonteModelliLocali {
       ...(preso.chiave === undefined ? {} : { chiave: preso.chiave }),
       contesto: definizione.contesto,
       uscita: definizione.uscita,
+      ...(definizione.ricercaStrumenti === true ? { ricercaStrumenti: true as const } : {}),
       pronto: preso.pronto,
       vramPiccoMb: () => preso.vramPicco,
       lascia: () => {

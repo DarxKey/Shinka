@@ -49,6 +49,11 @@ export type DefinizioneEstensione =
       uscita: number;
       /** Gli impegni che il server accetta al posto di "{impegno}"; il primo è il predefinito. */
       impegni: Impegno[];
+      /**
+       * Vero solo se è accertato che il server regge Tool Search di Claude Code (i blocchi
+       * `tool_reference`). Senza, gli strumenti MCP arrivano al modello caricati tutti (ADR 0084).
+       */
+      ricercaStrumenti?: true;
     };
 
 export type TipoEstensione = DefinizioneEstensione["tipo"];
@@ -468,6 +473,7 @@ export function leggiDefinizione(valore: unknown): DefinizioneEstensione | undef
         contesto: campi.contesto,
         uscita: campi.uscita,
         impegni: [...new Set(campi.impegni as Impegno[])],
+        ...(campi.ricercaStrumenti === true ? { ricercaStrumenti: true as const } : {}),
       };
     }
     default:

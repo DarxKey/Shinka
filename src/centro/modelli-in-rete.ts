@@ -112,6 +112,7 @@ export class ModelliInRete implements FonteModelliLocali {
       chiave: trovato.chiave,
       contesto: definizione.contesto,
       uscita: definizione.uscita,
+      ...(definizione.ricercaStrumenti === true ? { ricercaStrumenti: true as const } : {}),
       pronto,
       vramPiccoMb: () => undefined,
       lascia: () => {

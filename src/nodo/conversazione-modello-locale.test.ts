@@ -82,6 +82,8 @@ test("con un modello locale Claude Code parla con il suo server, e il primo mess
   assert.equal(ambiente.CLAUDE_CODE_MAX_CONTEXT_TOKENS, "98304");
   assert.equal(ambiente.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "32000");
   assert.equal(ambiente.ANTHROPIC_API_KEY, undefined);
+  // Tool Search spento: llama.cpp non conosce i blocchi tool_reference (ADR 0084).
+  assert.equal(ambiente.ENABLE_TOOL_SEARCH, "false");
   assert.equal(opzioni?.model, "qwen-prova");
   assert.equal(opzioni?.effort, undefined);
   assert.deepEqual(opzioni?.disallowedTools, ["WebSearch", "WebFetch"]);

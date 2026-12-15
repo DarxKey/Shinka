@@ -463,6 +463,7 @@ export function azioniDellaHome(opzioni: OpzioniStrumentiHome) {
             contesto: argomenti.contesto,
             uscita: argomenti.uscita ?? 32_000,
             impegni: argomenti.impegni ?? ["medium"],
+            ...(argomenti.ricercaStrumenti === true ? { ricercaStrumenti: true as const } : {}),
           };
           break;
         case "plugin":
@@ -819,6 +820,7 @@ interface ArgomentiEstensione {
   contesto?: number;
   uscita?: number;
   impegni?: Impegno[];
+  ricercaStrumenti?: boolean;
   argomenti?: string[];
   variabili?: Record<string, string>;
   indirizzo?: string;
@@ -1165,6 +1167,7 @@ function definizioniHome(opzioni: OpzioniStrumentiHome) {
                   .max(5)
                   .optional()
                   .describe("Per modello-locale: gli impegni che il server accetta al posto di \"{impegno}\" negli argomenti (per llama-server, --reasoning-effort {impegno}); il primo è il predefinito."),
+                ricercaStrumenti: z.boolean().optional().describe("Per modello-locale: true solo se hai verificato che il server regge Tool Search di Claude Code (i blocchi tool_reference). Di solito no: llama.cpp risponde con un errore 500, e senza gli strumenti arrivano caricati tutti."),
                 indirizzo: z.string().max(1000).optional().describe("Per mcp-remoto: l'indirizzo https del server."),
                 trasporto: z.enum(["http", "sse"]).optional().describe("Per mcp-remoto: come ci si collega. Se manca, http."),
                 repository: z.string().max(1000).optional().describe("Per plugin: l'indirizzo https del repository Git."),
