@@ -32,7 +32,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { createReadStream, existsSync } from "node:fs";
 import { leggiAllegati, type Allegato } from "../protocollo/allegati.ts";
-import { leggiRiferitoAnteprima } from "../protocollo/anteprima.ts";
+import { leggiIndirizzo, leggiRiferitoAnteprima } from "../protocollo/anteprima.ts";
 import { leggiRiferitoApplicazione } from "../protocollo/applicazioni.ts";
 import { genereDelFile, leggiRiferitoFile } from "../protocollo/file-progetto.ts";
 import type { FileDeiProgetti } from "./file-progetto.ts";
@@ -2627,17 +2627,21 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
     socket.on("error", () => socket.close());
   });
 
-  // Il proprietario apre l'anteprima di un progetto su una porta del suo ambiente: prende il posto
-  // di quella aperta prima. Le pagine arrivano poi dalla porta dell'anteprima, non da qui.
-  app.post<{ Params: { id: string }; Body: { porta: number; percorso?: string } }>(
+  // Il proprietario apre nel browser di un progetto una porta del suo ambiente, o un indirizzo che
+  // l'ambiente raggiunge (ADR 0085): prende il posto di ciò che era aperto prima. Le pagine arrivano
+  // poi dalla porta dell'anteprima, non da qui.
+  app.post<{ Params: { id: string }; Body: { porta?: number; indirizzo?: string; percorso?: string } }>(
     "/api/progetti/:id/anteprima",
     {
       schema: {
         body: {
           type: "object",
-          required: ["porta"],
           additionalProperties: false,
-          properties: { porta: { type: "integer" }, percorso: { type: "string", maxLength: 2000 } },
+          properties: {
+            porta: { type: "integer" },
+            indirizzo: { type: "string", maxLength: 2300 },
+            percorso: { type: "string", maxLength: 2000 },
+          },
         },
       },
     },
@@ -2645,7 +2649,13 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
       if (opzioni.anteprime === undefined) {
         return risposta.code(409).send({ errore: "In questa installazione di Shinka l'anteprima non è accesa." });
       }
-      const motivo = await opzioni.anteprime.apri(richiesta.params.id, richiesta.body.porta, richiesta.body.percorso ?? "/");
+      const { porta, indirizzo } = richiesta.body;
+      if ((porta === undefined) === (indirizzo === undefined)) {
+        return risposta.code(400).send({ errore: "Indica la porta dell'applicazione oppure un indirizzo." });
+      }
+      const letto = indirizzo === undefined ? { origine: porta, percorso: richiesta.body.percorso ?? "/" } : leggiIndirizzo(indirizzo);
+      if ("motivo" in letto) return risposta.code(400).send({ errore: letto.motivo });
+      const motivo = await opzioni.anteprime.apri(richiesta.params.id, letto.origine, letto.percorso);
       if (motivo !== undefined) return risposta.code(409).send({ errore: motivo });
       return { aperta: true };
     },

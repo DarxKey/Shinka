@@ -51,7 +51,7 @@ test("dal pulsante il proprietario imposta, avvia e ferma l'applicazione; avvian
   assert.equal(avviata.stato, 200, JSON.stringify(avviata.dati));
   assert.partialDeepStrictEqual(avviata.dati, { stato: { condizione: "attiva" } });
   assert.equal(await sondaVera(porta), true);
-  assert.deepEqual(banco.anteprime.stato().aperta, { idProgetto: progetto.id, porta, percorso: "/ricette" });
+  assert.deepEqual(banco.anteprime.stato().aperta, { idProgetto: progetto.id, porta, percorso: "/ricette", origine: `http://localhost:${porta}` });
   assert.equal(banco.progetti.applicazione(progetto.id).voluta, true);
   // Di nuovo: la stessa, non una seconda.
   assert.partialDeepStrictEqual((await chiama("POST", "/avvia")).dati, { stato: { condizione: "attiva" } });
@@ -116,7 +116,7 @@ test("dopo un riavvio l'applicazione voluta riparte da sola, e l'anteprima apert
   await nuovoCentro.ripristina("centro");
   assert.equal(await sondaVera(porta), true);
   const anteprimeDopo = new Anteprime({ progetti: banco.progetti, ambienti: banco.ambienti, locale: (riferisci) => new TramiteAnteprima(riferisci), porta: 7852, file: join(dati, "anteprima.json") });
-  assert.deepEqual(anteprimeDopo.stato().aperta, { idProgetto: progetto.id, porta, percorso: "/" });
+  assert.deepEqual(anteprimeDopo.stato().aperta, { idProgetto: progetto.id, porta, percorso: "/", origine: `http://localhost:${porta}` });
 });
 
 test("gli agenti usano lo stesso meccanismo: il progetto imposta e avvia, la Home indica il progetto per nome", { skip: SALTA }, async (t) => {

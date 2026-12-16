@@ -3,14 +3,20 @@
  * per portarle le richieste del suo browser, ovunque giri: nell'ambiente del centro o su un nodo.
  *
  * L'anteprima aperta è una sola per tutto Shinka: così l'applicazione risponde dalla radice del
- * suo indirizzo, come si aspetta, e le sue pagine non vanno riscritte.
+ * suo indirizzo, come si aspetta, e le sue pagine non vanno riscritte. Non è solo l'applicazione:
+ * il browser del progetto apre qualunque sito che il suo ambiente raggiunge (ADR 0085).
  */
 
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
+  eLocale,
+  origineLocale,
+  origineValida,
   percorsoValido,
+  portaDi,
+  portaPerIlNodo,
   portaValida,
   type ComandoAnteprima,
   type Intestazioni,
@@ -77,7 +83,8 @@ export interface CanaleAnteprima {
 interface Aperta {
   idProgetto: string;
   idAmbiente: string;
-  porta: number;
+  /** Il sito che il browser del progetto mostra: `http://localhost:porta` per l'applicazione. */
+  origine: string;
   percorso: string;
 }
 
@@ -105,7 +112,7 @@ export class Anteprime {
       porta: this.#o.porta,
       ...(aperta === undefined
         ? {}
-        : { aperta: { idProgetto: aperta.idProgetto, porta: aperta.porta, percorso: aperta.percorso } }),
+        : { aperta: { idProgetto: aperta.idProgetto, porta: portaDi(aperta.origine), percorso: aperta.percorso, origine: aperta.origine } }),
     };
   }
 
@@ -117,18 +124,22 @@ export class Anteprime {
   }
 
   /**
-   * Il proprietario apre l'anteprima di un progetto su una porta del suo ambiente: prende il posto
-   * di quella aperta prima. Restituisce il motivo se non si può, altrimenti nulla.
+   * Il proprietario apre nel browser di un progetto una porta del suo ambiente, oppure un sito che
+   * l'ambiente raggiunge (un'origine come `http://192.168.1.10:8080`): prende il posto di ciò che
+   * era aperto prima. Restituisce il motivo se non si può, altrimenti nulla.
    */
-  async apri(idProgetto: string, porta: unknown, percorso: unknown = "/"): Promise<string | undefined> {
-    if (!portaValida(porta)) return "La porta è un numero tra 1 e 65535.";
+  async apri(idProgetto: string, dove: unknown, percorso: unknown = "/"): Promise<string | undefined> {
+    const origine = portaValida(dove) ? origineLocale(dove) : origineValida(dove) ? dove : undefined;
+    if (origine === undefined) {
+      return typeof dove === "number" ? "La porta è un numero tra 1 e 65535." : "L'indirizzo è un sito http o https, come http://192.168.1.10:8080.";
+    }
     if (!percorsoValido(percorso)) return "Il percorso comincia con una barra, come /pagina.";
-    const difetto = await this.#difetto(idProgetto, porta);
+    const difetto = await this.#difetto(idProgetto, origine);
     if (difetto !== undefined) return difetto;
     const progetto = this.#o.progetti.trova(idProgetto);
     if (progetto === undefined) return "Progetto non trovato.";
     this.#fermaInCorso();
-    this.#aperta = { idProgetto, idAmbiente: progetto.idAmbiente, porta, percorso };
+    this.#aperta = { idProgetto, idAmbiente: progetto.idAmbiente, origine, percorso };
     this.#ricorda();
     this.#avvisa();
     return undefined;
@@ -148,10 +159,12 @@ export class Anteprime {
   #ricordata(): Aperta | undefined {
     if (this.#o.file === undefined || !existsSync(this.#o.file)) return undefined;
     try {
-      const letta = JSON.parse(readFileSync(this.#o.file, "utf8")) as Partial<Aperta>;
+      const letta = JSON.parse(readFileSync(this.#o.file, "utf8")) as Partial<Aperta> & { porta?: unknown };
       const progetto = typeof letta.idProgetto === "string" ? this.#o.progetti.trova(letta.idProgetto) : undefined;
-      if (progetto === undefined || !portaValida(letta.porta) || !percorsoValido(letta.percorso)) return undefined;
-      return { idProgetto: progetto.id, idAmbiente: progetto.idAmbiente, porta: letta.porta, percorso: letta.percorso };
+      // Prima del browser del progetto si ricordava solo la porta.
+      const origine = origineValida(letta.origine) ? letta.origine : portaValida(letta.porta) ? origineLocale(letta.porta) : undefined;
+      if (progetto === undefined || origine === undefined || !percorsoValido(letta.percorso)) return undefined;
+      return { idProgetto: progetto.id, idAmbiente: progetto.idAmbiente, origine, percorso: letta.percorso };
     } catch {
       return undefined;
     }
@@ -162,7 +175,7 @@ export class Anteprime {
     try {
       mkdirSync(dirname(this.#o.file), { recursive: true });
       const aperta = this.#aperta;
-      writeFileSync(this.#o.file, JSON.stringify(aperta === undefined ? {} : { idProgetto: aperta.idProgetto, porta: aperta.porta, percorso: aperta.percorso }));
+      writeFileSync(this.#o.file, JSON.stringify(aperta === undefined ? {} : { idProgetto: aperta.idProgetto, origine: aperta.origine, percorso: aperta.percorso }));
     } catch {
       // Senza memoria, al prossimo riavvio l'anteprima è chiusa: non è grave.
     }
@@ -178,7 +191,7 @@ export class Anteprime {
     }
     if (!portaValida(porta)) return { testo: "La porta è un numero tra 1 e 65535.", errore: true };
     if (!percorsoValido(percorso)) return { testo: "Il percorso comincia con una barra, come /pagina.", errore: true };
-    const difetto = await this.#difetto(idProgetto, porta);
+    const difetto = await this.#difetto(idProgetto, origineLocale(porta));
     if (difetto !== undefined) {
       return {
         testo: `${difetto} Se l'applicazione non è ancora partita avviala in ascolto su localhost, controlla che risponda e proponi di nuovo.`,
@@ -196,7 +209,7 @@ export class Anteprime {
   richiedi(richiesta: RichiestaDelBrowser, ascolto: AscoltoRichiesta): (() => void) | undefined {
     const aperta = this.#aperta;
     if (aperta === undefined) return undefined;
-    return this.#inoltra(aperta.idAmbiente, aperta.porta, richiesta, ascolto, this.#o.attesaRispostaMs ?? ATTESA_RISPOSTA_MS);
+    return this.#inoltra(aperta.idAmbiente, aperta.origine, richiesta, ascolto, this.#o.attesaRispostaMs ?? ATTESA_RISPOSTA_MS);
   }
 
   /** Apre verso il server dell'applicazione un WebSocket chiesto dal browser. Nulla se non c'è un'anteprima aperta. */
@@ -206,7 +219,7 @@ export class Anteprime {
     const idCanale = randomUUID();
     const { idAmbiente } = aperta;
     this.#canali.set(idCanale, { idAmbiente, ascolto });
-    if (!this.#invia(idAmbiente, { tipo: "anteprima-ws-apri", idCanale, porta: aperta.porta, percorso, protocolli })) {
+    if (!this.#invia(idAmbiente, { tipo: "anteprima-ws-apri", idCanale, ...dove(aperta.origine), percorso, protocolli })) {
       this.#canali.delete(idCanale);
       queueMicrotask(() => ascolto.chiuso());
     }
@@ -226,24 +239,24 @@ export class Anteprime {
     };
   }
 
-  /** Che cosa impedisce di guardare quella porta di quel progetto, se qualcosa lo impedisce. */
-  async #difetto(idProgetto: string, porta: number): Promise<string | undefined> {
+  /** Che cosa impedisce di guardare quel sito dall'ambiente di quel progetto, se qualcosa lo impedisce. */
+  async #difetto(idProgetto: string, origine: string): Promise<string | undefined> {
     const progetto = this.#o.progetti.trova(idProgetto);
     if (progetto === undefined) return "Progetto non trovato.";
     if (this.#o.porta === null) return "In questa installazione di Shinka l'anteprima non è accesa.";
     if (!this.#o.ambienti.attivo(progetto.idAmbiente)) return "L'ambiente del progetto è spento.";
-    if (progetto.idAmbiente === ID_AMBIENTE_DEL_CENTRO && (this.#o.porteRiservate ?? []).includes(porta)) {
-      return `La porta ${porta} è di Shinka: non è l'applicazione del progetto.`;
+    if (progetto.idAmbiente === ID_AMBIENTE_DEL_CENTRO && eLocale(origine) && (this.#o.porteRiservate ?? []).includes(portaDi(origine))) {
+      return `La porta ${portaDi(origine)} è di Shinka: non è l'applicazione del progetto.`;
     }
-    return this.#sonda(progetto.idAmbiente, porta);
+    return this.#sonda(progetto.idAmbiente, origine);
   }
 
   /** Chiede la pagina iniziale e guarda solo se qualcosa risponde: il motivo, se non risponde. */
-  #sonda(idAmbiente: string, porta: number): Promise<string | undefined> {
+  #sonda(idAmbiente: string, origine: string): Promise<string | undefined> {
     return new Promise((risolvi) => {
       const annulla = this.#inoltra(
         idAmbiente,
-        porta,
+        origine,
         { metodo: "GET", percorso: "/", intestazioni: [["accept", "*/*"]] },
         {
           inizio: () => {
@@ -261,7 +274,7 @@ export class Anteprime {
 
   #inoltra(
     idAmbiente: string,
-    porta: number,
+    origine: string,
     richiesta: RichiestaDelBrowser,
     ascolto: AscoltoRichiesta,
     attesaMs: number,
@@ -280,13 +293,13 @@ export class Anteprime {
     const scadenza = setTimeout(() => {
       if (!togli()) return;
       this.#invia(idAmbiente, { tipo: "anteprima-annulla", idRichiesta });
-      ascolto.errore(`L'applicazione sulla porta ${porta} non ha risposto in tempo.`);
+      ascolto.errore(eLocale(origine) ? `L'applicazione sulla porta ${portaDi(origine)} non ha risposto in tempo.` : `${origine} non ha risposto in tempo.`);
     }, attesaMs);
     this.#richieste.set(idRichiesta, { idAmbiente, ascolto, scadenza });
     const inviato = this.#invia(idAmbiente, {
       tipo: "anteprima-richiesta",
       idRichiesta,
-      porta,
+      ...dove(origine),
       metodo: richiesta.metodo,
       percorso: richiesta.percorso,
       intestazioni: richiesta.intestazioni,
@@ -380,4 +393,9 @@ export class Anteprime {
     const stato = this.stato();
     for (const ascoltatore of this.#ascoltatori) ascoltatore(stato);
   }
+}
+
+/** Dove va un comando per il nodo: l'origine, e la porta per i nodi di prima (vedi `ComandoAnteprima`). */
+function dove(origine: string): { porta: number; origine: string } {
+  return { porta: portaPerIlNodo(origine), origine };
 }

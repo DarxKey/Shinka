@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
+import { networkInterfaces } from "node:os";
 import { test, type TestContext } from "node:test";
 import { avviaApplicazione, portaLibera } from "../prove/applicazione-di-prova.ts";
 import { allestisci, avviaNodoAccettato, finche, ID_NODO, usaStrumento, type Banco } from "../prove/banco.ts";
 import { leggiComandoAnteprima, leggiRiferitoAnteprima, percorsoValido, portaValida, type StatoAnteprima } from "../protocollo/anteprima.ts";
 import { COOKIE_SESSIONE, politicaContenuti } from "./centro.ts";
-import { creaServerAnteprima } from "./server-anteprima.ts";
+import { nuovaCa, nuovoServer } from "./certificato.ts";
+import { creaServerAnteprima, SERVICE_WORKER_CHE_SI_TOGLIE } from "./server-anteprima.ts";
 
 /** Avvia la porta dell'anteprima del centro in prova e restituisce il suo indirizzo. */
 async function avviaAnteprima(t: TestContext, banco: Banco): Promise<string> {
@@ -38,7 +42,7 @@ test("il proprietario vede l'applicazione del progetto attraverso la porta dell'
 
   const aperta = await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { porta: applicazione.porta });
   assert.equal(aperta.stato, 200);
-  assert.deepEqual(stati.at(-1)?.aperta, { idProgetto: progetto.id, porta: applicazione.porta, percorso: "/" });
+  assert.deepEqual(stati.at(-1)?.aperta, { idProgetto: progetto.id, porta: applicazione.porta, percorso: "/", origine: `http://localhost:${applicazione.porta}` });
 
   const pagina = await fetch(`${anteprima}/`, {
     headers: { cookie: `${sessione}; tema=scuro`, "if-none-match": '"uno"', "if-modified-since": new Date().toUTCString() },
@@ -148,7 +152,7 @@ test("l'anteprima aperta è una sola: aprirne un'altra prende il suo posto", asy
 
   assert.equal((await chiama(banco, `/api/progetti/${sito.id}/anteprima`, { porta: prima.porta })).stato, 200);
   assert.equal((await chiama(banco, `/api/progetti/${gioco.id}/anteprima`, { porta: seconda.porta, percorso: "/grande" })).stato, 200);
-  assert.deepEqual(banco.anteprime.stato().aperta, { idProgetto: gioco.id, porta: seconda.porta, percorso: "/grande" });
+  assert.deepEqual(banco.anteprime.stato().aperta, { idProgetto: gioco.id, porta: seconda.porta, percorso: "/grande", origine: `http://localhost:${seconda.porta}` });
 
   await fetch(`${anteprima}/`, { headers: { cookie: sessione } });
   assert.equal(prima.richieste.filter((r) => r.percorso === "/" && r.intestazioni.cookie === undefined).length, 1, "solo la sonda");
@@ -312,4 +316,95 @@ test("i messaggi dell'anteprima scritti male non passano", () => {
   });
   assert.equal(leggiRiferitoAnteprima({ tipo: "anteprima-inizio", idRichiesta: "r1", stato: 99, intestazioni: [] }), undefined);
   assert.equal(leggiRiferitoAnteprima({ tipo: "anteprima-pezzo", idRichiesta: "r1", dati: 7 }), undefined);
+});
+
+/** Un indirizzo di questa macchina sulla sua rete, che non è localhost; nulla se non ne ha. */
+function indirizzoDiRete(): string | undefined {
+  for (const schede of Object.values(networkInterfaces())) {
+    for (const scheda of schede ?? []) if (scheda.family === "IPv4" && !scheda.internal) return scheda.address;
+  }
+  return undefined;
+}
+
+const SENZA_RETE = indirizzoDiRete() === undefined ? "questa macchina non ha un indirizzo di rete" : false;
+
+test("il browser del progetto apre un sito che l'ambiente raggiunge, non solo l'applicazione su localhost (ADR 0085)", { skip: SENZA_RETE }, async (t) => {
+  const banco = await allestisci(t);
+  const anteprima = await avviaAnteprima(t, banco);
+  const progetto = await banco.lavori.crea("Rete", "centro", "La rete di casa.");
+  const sessione = `${COOKIE_SESSIONE}=${await banco.entra()}`;
+  const ip = indirizzoDiRete() ?? "";
+  const nomi: (string | undefined)[] = [];
+  const sito = createHttpServer((domanda, risposta) => {
+    nomi.push(domanda.headers.host);
+    const qui = `http://${domanda.headers.host ?? ""}`;
+    if (domanda.url === "/vai") return risposta.writeHead(302, { location: `${qui}/arrivo` }).end();
+    if (domanda.url === "/fuori") return risposta.writeHead(302, { location: "https://altrove.example/x" }).end();
+    risposta.writeHead(200, { "content-type": "text/html" }).end("<h1>Il router di casa</h1>");
+  });
+  await new Promise<void>((fatto) => sito.listen(0, "0.0.0.0", fatto));
+  t.after(() => sito.close());
+  const porta = (sito.address() as AddressInfo).port;
+
+  const aperta = await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { indirizzo: `${ip}:${porta}/pannello` });
+  assert.equal(aperta.stato, 200, JSON.stringify(aperta.dati));
+  assert.deepEqual(banco.anteprime.stato().aperta, { idProgetto: progetto.id, porta, percorso: "/pannello", origine: `http://${ip}:${porta}` });
+
+  const pagina = await fetch(`${anteprima}/`, { headers: { cookie: sessione } });
+  assert.match(await pagina.text(), /Il router di casa/);
+  // Per il sito chi chiama è lui stesso, al suo indirizzo: non il centro, non localhost.
+  assert.equal(nomi.at(-1), `${ip}:${porta}`);
+  const rinvio = await fetch(`${anteprima}/vai`, { headers: { cookie: sessione }, redirect: "manual" });
+  assert.equal(rinvio.headers.get("location"), "/arrivo");
+  const fuori = await fetch(`${anteprima}/fuori`, { headers: { cookie: sessione }, redirect: "manual" });
+  assert.equal(fuori.headers.get("location"), "https://altrove.example/x");
+
+  // Ciò che la barra non può aprire torna con il motivo, e non cambia ciò che è aperto.
+  for (const indirizzo of ["ftp://nas.lan", "admin:segreto@192.168.1.1", "due parole"]) {
+    const rifiutato = await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { indirizzo });
+    assert.equal(rifiutato.stato, 400, indirizzo);
+    assert.equal(typeof rifiutato.dati.errore, "string");
+  }
+  assert.equal((await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { porta, indirizzo: `${ip}:${porta}` })).stato, 400);
+  assert.equal((await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, {})).stato, 400);
+  const sconosciuto = await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { indirizzo: "nessuno.invalid" });
+  assert.equal(sconosciuto.stato, 409);
+  assert.match(String(sconosciuto.dati.errore), /nessuno\.invalid non si trova/);
+  assert.equal(banco.anteprime.stato().aperta?.origine, `http://${ip}:${porta}`);
+});
+
+test("un apparecchio della rete locale con un certificato fatto in casa si apre in https", async (t) => {
+  const banco = await allestisci(t);
+  const anteprima = await avviaAnteprima(t, banco);
+  const progetto = await banco.lavori.crea("Rete", "centro", "La rete di casa.");
+  const firmato = nuovoServer(nuovaCa([]), ["127.0.0.1"]);
+  const sito = createHttpsServer({ cert: firmato.certificato, key: firmato.chiave }, (_domanda, risposta) => {
+    risposta.writeHead(200, { "content-type": "text/html" }).end("<h1>Pannello del firewall</h1>");
+  });
+  await new Promise<void>((fatto) => sito.listen(0, "127.0.0.1", fatto));
+  t.after(() => sito.close());
+  const porta = (sito.address() as AddressInfo).port;
+
+  const aperta = await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { indirizzo: `https://127.0.0.1:${porta}` });
+  assert.equal(aperta.stato, 200, JSON.stringify(aperta.dati));
+  const pagina = await fetch(`${anteprima}/`, { headers: { cookie: `${COOKIE_SESSIONE}=${await banco.entra()}` } });
+  assert.match(await pagina.text(), /Pannello del firewall/);
+});
+
+test("sulla porta dell'anteprima un service worker non resta: al suo posto ce n'è uno che si toglie (ADR 0085)", async (t) => {
+  const banco = await allestisci(t);
+  const applicazione = await avviaApplicazione(t);
+  const anteprima = await avviaAnteprima(t, banco);
+  const progetto = await banco.lavori.crea("Gioco", "centro", "Una PWA.");
+  assert.equal((await chiama(banco, `/api/progetti/${progetto.id}/anteprima`, { porta: applicazione.porta })).stato, 200);
+  const arrivate = applicazione.richieste.length;
+
+  const script = await fetch(`${anteprima}/sw.js`, { headers: { cookie: `${COOKIE_SESSIONE}=${await banco.entra()}`, "service-worker": "script" } });
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get("content-type") ?? "", /javascript/);
+  assert.equal(await script.text(), SERVICE_WORKER_CHE_SI_TOGLIE);
+  // Lo script del sito non viene nemmeno chiesto.
+  assert.equal(applicazione.richieste.length, arrivate);
+  // Senza la sessione, nemmeno questo.
+  assert.equal((await fetch(`${anteprima}/sw.js`, { headers: { "service-worker": "script" } })).status, 401);
 });

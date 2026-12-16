@@ -5,6 +5,10 @@
  * L'applicazione ascolta su una porta di `localhost` nell'ambiente del progetto. Il browser del
  * proprietario non la raggiunge direttamente: chiede al centro, su una porta a parte, e il centro
  * inoltra ogni richiesta a chi sta in quell'ambiente.
+ *
+ * Il browser del progetto (ADR 0085) mostra allo stesso modo qualunque sito che l'ambiente
+ * raggiunge: un'origine `http` o `https`, scritta nella sua barra degli indirizzi. Per l'applicazione
+ * l'origine è `http://localhost:porta`.
  */
 
 /** La porta su cui il centro serve l'anteprima, se non ne viene indicata un'altra. */
@@ -24,11 +28,16 @@ export type Intestazioni = [string, string][];
 
 /** Ciò che il centro chiede a chi fa da tramite in un ambiente. */
 export type ComandoAnteprima =
-  /** Una richiesta HTTP per `localhost:porta`. Il corpo, se c'è, è in base64. */
+  /**
+   * Una richiesta HTTP per `origine`, oppure per `localhost:porta` se l'origine manca (i centri di
+   * prima). Con un'origine che non è `localhost` la porta è 0: un nodo di prima la rifiuta, invece
+   * di chiedere la pagina a `localhost`. Il corpo, se c'è, è in base64.
+   */
   | {
       tipo: "anteprima-richiesta";
       idRichiesta: string;
       porta: number;
+      origine?: string;
       metodo: string;
       percorso: string;
       intestazioni: Intestazioni;
@@ -37,7 +46,7 @@ export type ComandoAnteprima =
   /** Chi aveva fatto la richiesta se n'è andato. */
   | { tipo: "anteprima-annulla"; idRichiesta: string }
   /** L'applicazione nel browser apre un WebSocket verso il suo server. */
-  | { tipo: "anteprima-ws-apri"; idCanale: string; porta: number; percorso: string; protocolli: string[] }
+  | { tipo: "anteprima-ws-apri"; idCanale: string; porta: number; origine?: string; percorso: string; protocolli: string[] }
   /** Un messaggio dal browser al server: testo, oppure binario in base64. */
   | { tipo: "anteprima-ws-manda"; idCanale: string; testo?: string; binario?: string }
   | { tipo: "anteprima-ws-chiudi"; idCanale: string };
@@ -63,8 +72,70 @@ export interface PortaAnteprima {
 export interface StatoAnteprima {
   /** La porta su cui il centro serve l'anteprima; nulla se in questa installazione non c'è. */
   porta: number | null;
-  /** L'anteprima aperta in questo momento: una sola per tutto Shinka. */
-  aperta?: { idProgetto: string; porta: number; percorso: string };
+  /**
+   * L'anteprima aperta in questo momento: una sola per tutto Shinka. `origine` è il sito che il
+   * browser del progetto mostra; `porta` è la sua porta, quella dell'applicazione se è su `localhost`.
+   */
+  aperta?: { idProgetto: string; porta: number; percorso: string; origine: string };
+}
+
+/** Gli host con cui un ambiente parla a se stesso. */
+const HOST_LOCALI = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** L'origine dell'applicazione di un progetto, che ascolta su una porta di `localhost`. */
+export function origineLocale(porta: number): string {
+  return `http://localhost:${porta}`;
+}
+
+/** Un'origine `http` o `https` scritta per intero e senza nient'altro, come `http://192.168.1.10:8080`. */
+export function origineValida(valore: unknown): valore is string {
+  if (typeof valore !== "string" || valore.length > 300) return false;
+  try {
+    const letta = new URL(valore);
+    return (letta.protocol === "http:" || letta.protocol === "https:") && letta.origin === valore;
+  } catch {
+    return false;
+  }
+}
+
+/** Vero se l'origine è l'ambiente stesso. */
+export function eLocale(origine: string): boolean {
+  return HOST_LOCALI.has(new URL(origine).hostname);
+}
+
+/** La porta di un'origine, anche quando non è scritta perché è quella di sempre. */
+export function portaDi(origine: string): number {
+  const letta = new URL(origine);
+  return letta.port !== "" ? Number(letta.port) : letta.protocol === "https:" ? 443 : 80;
+}
+
+/** Il campo `porta` dei comandi per un'origine: 0 se non è su `localhost` (vedi `ComandoAnteprima`). */
+export function portaPerIlNodo(origine: string): number {
+  return eLocale(origine) && new URL(origine).protocol === "http:" ? portaDi(origine) : 0;
+}
+
+/**
+ * Ciò che il proprietario scrive nella barra degli indirizzi: `5173`, `localhost:5173/pagina`,
+ * `192.168.1.10:8080`, `https://nas.lan`. Senza schema vale `http`. Restituisce l'origine e il
+ * percorso, oppure il motivo per cui non va.
+ */
+export function leggiIndirizzo(scritto: string): { origine: string; percorso: string } | { motivo: string } {
+  const testo = scritto.trim();
+  if (testo === "") return { motivo: "Scrivi un indirizzo, per esempio localhost:5173 o 192.168.1.10:8080." };
+  if (/\s/.test(testo)) return { motivo: "Un indirizzo non ha spazi." };
+  const intero = /^\d+$/.test(testo) ? `http://localhost:${testo}` : /^[a-z][a-z0-9+.-]*:\/\//i.test(testo) ? testo : `http://${testo}`;
+  let letto: URL;
+  try {
+    letto = new URL(intero);
+  } catch {
+    return { motivo: "Questo non è un indirizzo: scrivilo come localhost:5173 o 192.168.1.10:8080." };
+  }
+  if (letto.protocol !== "http:" && letto.protocol !== "https:") return { motivo: "Il browser del progetto apre solo indirizzi http e https." };
+  if (letto.username !== "" || letto.password !== "") return { motivo: "Nome utente e password non vanno nell'indirizzo: li scrivi nella pagina." };
+  if (letto.hostname === "") return { motivo: "Manca il nome del sito o il suo indirizzo." };
+  const percorso = `${letto.pathname}${letto.search}${letto.hash}`;
+  if (!percorsoValido(percorso)) return { motivo: "Il percorso di questo indirizzo non si può aprire." };
+  return { origine: letto.origin, percorso };
 }
 
 /** Una porta su cui può ascoltare l'applicazione di un progetto. */
@@ -111,6 +182,14 @@ function leggiCarico(campi: Record<string, unknown>): { testo: string } | { bina
   return binario === undefined ? undefined : { binario };
 }
 
+/** Dove va un comando: la porta di `localhost`, oppure un'origine con la porta 0 o la sua. */
+function leggiDove(campi: Record<string, unknown>): { porta: number; origine?: string } | undefined {
+  if (campi.origine === undefined) return portaValida(campi.porta) ? { porta: campi.porta } : undefined;
+  if (!origineValida(campi.origine)) return undefined;
+  if (campi.porta !== 0 && !portaValida(campi.porta)) return undefined;
+  return { porta: campi.porta, origine: campi.origine };
+}
+
 /** Riconosce un comando per il tramite dell'anteprima; nulla se non è scritto come deve. */
 export function leggiComandoAnteprima(campi: Record<string, unknown>): ComandoAnteprima | undefined {
   switch (campi.tipo) {
@@ -120,15 +199,16 @@ export function leggiComandoAnteprima(campi: Record<string, unknown>): ComandoAn
       const percorso = testo(campi, "percorso", 16_000);
       const intestazioni = leggiIntestazioni(campi.intestazioni);
       const corpo = campi.corpo === undefined ? undefined : testo(campi, "corpo", Math.ceil(CORPO_ANTEPRIMA_MASSIMO / 3) * 4 + 4);
+      const dove = leggiDove(campi);
       if (idRichiesta === undefined || metodo === undefined || !/^[A-Z]+$/.test(metodo)) return undefined;
-      if (!portaValida(campi.porta) || percorso === undefined || !percorso.startsWith("/") || intestazioni === undefined) {
+      if (dove === undefined || percorso === undefined || !percorso.startsWith("/") || intestazioni === undefined) {
         return undefined;
       }
       if (campi.corpo !== undefined && corpo === undefined) return undefined;
       return {
         tipo: "anteprima-richiesta",
         idRichiesta,
-        porta: campi.porta,
+        ...dove,
         metodo,
         percorso,
         intestazioni,
@@ -143,13 +223,14 @@ export function leggiComandoAnteprima(campi: Record<string, unknown>): ComandoAn
       const idCanale = id(campi, "idCanale");
       const percorso = testo(campi, "percorso", 16_000);
       const protocolli = campi.protocolli;
-      if (idCanale === undefined || !portaValida(campi.porta) || percorso === undefined || !percorso.startsWith("/")) {
+      const dove = leggiDove(campi);
+      if (idCanale === undefined || dove === undefined || percorso === undefined || !percorso.startsWith("/")) {
         return undefined;
       }
       if (!Array.isArray(protocolli) || protocolli.length > 20 || !protocolli.every((p) => typeof p === "string" && p.length <= 200)) {
         return undefined;
       }
-      return { tipo: "anteprima-ws-apri", idCanale, porta: campi.porta, percorso, protocolli: protocolli as string[] };
+      return { tipo: "anteprima-ws-apri", idCanale, ...dove, percorso, protocolli: protocolli as string[] };
     }
     case "anteprima-ws-manda": {
       const idCanale = id(campi, "idCanale");

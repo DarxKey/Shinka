@@ -73,7 +73,7 @@ test("il proprietario avvia e ferma l'applicazione del progetto dal pulsante, e 
   await pagina.click('button[type="submit"]');
   await pagina.locator("form.scrittura textarea").waitFor();
   await pagina.goto(`${indirizzo}/#/progetti/${progetto.id}`);
-  await pagina.getByRole("button", { name: "Anteprima dell'applicazione" }).click();
+  await pagina.getByRole("button", { name: "Browser del progetto" }).click();
 
   // Prima volta: si dice come si avvia. Un comando sbagliato mostra l'errore e le ultime righe.
   const pannello = pagina.locator(".applicazione");

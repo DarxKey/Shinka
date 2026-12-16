@@ -49,7 +49,7 @@ export type Scheda = "modifiche" | "file" | "terminale" | "anteprima" | "process
 
 type SchedaPropria = "modifiche" | "file" | "terminale" | "anteprima" | "processi";
 
-const NOMI_SCHEDE: Record<SchedaPropria, string> = { modifiche: "Modifiche", file: "File", terminale: "Terminale", anteprima: "Anteprima", processi: "Processi" };
+const NOMI_SCHEDE: Record<SchedaPropria, string> = { modifiche: "Modifiche", file: "File", terminale: "Terminale", anteprima: "Browser", processi: "Processi" };
 
 /** I pulsanti in testata al progetto: aprono il pannello sulla scheda scelta, o lo chiudono. */
 export function PulsantiPannello({
@@ -102,8 +102,8 @@ export function PulsantiPannello({
       <button
         type="button"
         className={scheda === "anteprima" ? "discreto icona attiva secondario" : "discreto icona secondario"}
-        aria-label="Anteprima dell'applicazione"
-        title="Anteprima dell'applicazione"
+        aria-label="Browser del progetto"
+        title="Browser del progetto: l'applicazione e i siti che il suo ambiente raggiunge"
         aria-pressed={scheda === "anteprima"}
         onClick={() => alClic("anteprima")}
       >

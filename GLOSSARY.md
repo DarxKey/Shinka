@@ -203,8 +203,12 @@ La shell del proprietario nella cartella di un progetto, nel suo ambiente, che r
 _Avoid_: console, shell di Claude, prompt
 
 **Anteprima**:
-L'applicazione web di un progetto vista dal proprietario accanto alla chat, attraverso il centro, mentre gira nell'ambiente del progetto.
-_Avoid_: preview, browser, demo
+L'applicazione web di un progetto vista dal proprietario accanto alla chat, attraverso il centro, mentre gira nell'ambiente del progetto. La mostra il browser del progetto.
+_Avoid_: preview, demo
+
+**Browser del progetto**:
+La scheda accanto alla chat di un progetto con una barra degli indirizzi: mostra l'anteprima, o un altro sito che l'ambiente del progetto raggiunge, chiesto da quell'ambiente e passato dal centro. È del proprietario: Claude non lo usa.
+_Avoid_: browser integrato, browser del gateway, browser del PC
 
 **Applicazione del progetto**:
 Il programma che serve l'anteprima di un progetto, avviato e fermato da Shinka nel suo ambiente con il comando che il progetto ha dato; se il proprietario la vuole accesa, riparte dopo un riavvio.

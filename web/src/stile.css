@@ -3413,13 +3413,15 @@ button.tasto.attivo {
 
 .anteprima-barra label {
   display: flex;
+  flex: 1 1 12em;
+  min-width: 0;
   align-items: center;
-  gap: 2px;
   font-size: 0.875rem;
 }
 
 .anteprima-barra input {
-  width: 5.5em;
+  width: 100%;
+  min-width: 0;
   min-height: 32px;
   padding: 0 8px;
   border: 1px solid var(--bordo);

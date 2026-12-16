@@ -24,6 +24,26 @@ import { COOKIE_SESSIONE } from "./centro.ts";
 /** Quanti messaggi si tengono da parte mentre il WebSocket verso l'applicazione si apre. */
 const CODA_MASSIMA = 200;
 
+/**
+ * Il service worker che questa porta dà al posto di quello di un sito (ADR 0085). Su questa origine
+ * passano siti diversi, uno dopo l'altro: un service worker rimasto da uno di loro risponderebbe
+ * al posto di tutti gli altri. Questo si toglie appena attivo; se ne ha sostituito uno, ricarica
+ * le pagine che quello serviva, così arrivano dal sito vero. Chi lo registra da capo non ricarica
+ * nulla: niente giri senza fine.
+ */
+export const SERVICE_WORKER_CHE_SI_TOGLIE = `// Shinka: nel browser del progetto i service worker non restano.
+const sostituisce = self.registration.active !== null;
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (evento) => {
+  evento.waitUntil(
+    self.registration.unregister().then(async () => {
+      if (!sostituisce) return;
+      for (const pagina of await self.clients.matchAll({ type: "window" })) pagina.navigate(pagina.url);
+    }),
+  );
+});
+`;
+
 export interface OpzioniServerAnteprima {
   accesso: Accesso;
   anteprime: Anteprime;
@@ -54,6 +74,16 @@ export async function creaServerAnteprima(opzioni: OpzioniServerAnteprima): Prom
     const uscita = risposta.raw;
     if (!autorizzata(richiesta)) {
       scriviPagina(uscita, 401, "Per vedere l'anteprima entra prima in Shinka, da questo stesso browser.");
+      return;
+    }
+    // Il browser chiede lo script di un service worker, per registrarlo o per vedere se è cambiato.
+    if (richiesta.headers["service-worker"] === "script") {
+      try {
+        uscita.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+        uscita.end(SERVICE_WORKER_CHE_SI_TOGLIE);
+      } catch {
+        uscita.destroy();
+      }
       return;
     }
     const corpo = Buffer.isBuffer(richiesta.body) && richiesta.body.length > 0 ? richiesta.body : undefined;

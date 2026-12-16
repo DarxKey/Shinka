@@ -510,6 +510,14 @@ export async function apriAnteprima(idProgetto: string, porta: number, percorso 
   await chiama("POST", `${baseDelProgetto(idProgetto)}/anteprima`, { porta, percorso });
 }
 
+/**
+ * Apre nel browser del progetto ciò che il proprietario ha scritto nella barra: una porta, oppure
+ * un sito che l'ambiente del progetto raggiunge (ADR 0085).
+ */
+export async function apriIndirizzo(idProgetto: string, indirizzo: string): Promise<void> {
+  await chiama("POST", `${baseDelProgetto(idProgetto)}/anteprima`, { indirizzo });
+}
+
 export async function chiudiAnteprima(idProgetto: string): Promise<void> {
   await chiama("POST", `${baseDelProgetto(idProgetto)}/anteprima/chiusura`);
 }

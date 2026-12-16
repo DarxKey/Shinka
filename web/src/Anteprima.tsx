@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { StatoAnteprima } from "../../src/protocollo/anteprima.ts";
-import { apriAnteprima, chiudiAnteprima } from "./api.ts";
+import { apriAnteprima, apriIndirizzo, chiudiAnteprima } from "./api.ts";
 import { Applicazione } from "./Applicazione.tsx";
-import { indirizzoAnteprima } from "./descrivi.ts";
+import { indirizzoAnteprima, indirizzoScritto } from "./descrivi.ts";
 
 /** Una richiesta di aprire l'anteprima arrivata da fuori: il pulsante di una proposta di Claude. */
 export interface RichiestaAnteprima {
@@ -12,21 +12,34 @@ export interface RichiestaAnteprima {
   n: number;
 }
 
-function chiaveDellaPorta(idProgetto: string): string {
-  return `shinka.anteprima.porta.${idProgetto}`;
+function chiaveDellIndirizzo(idProgetto: string): string {
+  return `shinka.anteprima.indirizzo.${idProgetto}`;
 }
 
-function portaRicordata(idProgetto: string): string {
+/** L'ultimo indirizzo scritto in questo progetto; prima del browser si ricordava solo la porta. */
+function indirizzoRicordato(idProgetto: string): string {
   try {
-    return window.localStorage.getItem(chiaveDellaPorta(idProgetto)) ?? "";
+    const scritto = window.localStorage.getItem(chiaveDellIndirizzo(idProgetto));
+    if (scritto !== null) return scritto;
+    const porta = window.localStorage.getItem(`shinka.anteprima.porta.${idProgetto}`);
+    return porta === null || porta === "" ? "" : `localhost:${porta}`;
   } catch {
     return "";
   }
 }
 
+function ricordaIndirizzo(idProgetto: string, indirizzo: string): void {
+  try {
+    window.localStorage.setItem(chiaveDellIndirizzo(idProgetto), indirizzo);
+  } catch {
+    // Senza memoria del browser l'indirizzo va riscritto la prossima volta: non è grave.
+  }
+}
+
 /**
- * L'anteprima dell'applicazione web del progetto: gira nell'ambiente del progetto, e qui la si
- * vede attraverso Shinka, in un riquadro servito da una porta a parte.
+ * Il browser del progetto (ADR 0085): mostra l'applicazione web del progetto, o un altro sito che
+ * il suo ambiente raggiunge, attraverso Shinka, in un riquadro servito da una porta a parte. Le
+ * pagine le chiede l'ambiente del progetto, non il browser del proprietario né il centro.
  */
 export function Anteprima({
   idProgetto,
@@ -39,7 +52,7 @@ export function Anteprima({
   stato: StatoAnteprima | undefined;
   richiesta: RichiestaAnteprima | undefined;
 }): ReactNode {
-  const [porta, setPorta] = useState(() => portaRicordata(idProgetto));
+  const [scritto, setScritto] = useState(() => indirizzoRicordato(idProgetto));
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState<string>();
   /** Cambiando, il riquadro ricarica la pagina. */
@@ -48,26 +61,21 @@ export function Anteprima({
 
   const aperta = stato?.aperta?.idProgetto === idProgetto ? stato.aperta : undefined;
   const diUnAltro = stato?.aperta !== undefined && aperta === undefined;
-  // Aperta dal pulsante dell'applicazione, o ritrovata dopo un riavvio: il campo dice su quale porta.
-  const portaAperta = aperta?.porta;
+  // Aperta dal pulsante dell'applicazione, o ritrovata dopo un riavvio: la barra dice che cosa mostra.
+  const mostrato = aperta === undefined ? undefined : indirizzoScritto(aperta.origine, aperta.percorso);
   useEffect(() => {
-    if (portaAperta !== undefined) setPorta(String(portaAperta));
-  }, [portaAperta]);
+    if (mostrato !== undefined) setScritto(mostrato);
+  }, [mostrato]);
 
-  async function apri(numero: number, percorso: string): Promise<void> {
+  async function apri(apertura: () => Promise<void>, daRicordare: string): Promise<void> {
     setErrore(undefined);
     setInCorso(true);
     try {
-      await apriAnteprima(idProgetto, numero, percorso);
-      setPorta(String(numero));
+      await apertura();
       setRicarica((n) => n + 1);
-      try {
-        window.localStorage.setItem(chiaveDellaPorta(idProgetto), String(numero));
-      } catch {
-        // Senza memoria del browser la porta va riscritta la prossima volta: non è grave.
-      }
+      ricordaIndirizzo(idProgetto, daRicordare);
     } catch (causa) {
-      setErrore(causa instanceof Error ? causa.message : "L'anteprima non si è aperta.");
+      setErrore(causa instanceof Error ? causa.message : "La pagina non si è aperta.");
     } finally {
       setInCorso(false);
     }
@@ -77,18 +85,19 @@ export function Anteprima({
   useEffect(() => {
     if (richiesta === undefined || richiesta.n === eseguita.current) return;
     eseguita.current = richiesta.n;
-    void apri(richiesta.porta, richiesta.percorso);
+    const { porta, percorso } = richiesta;
+    void apri(() => apriAnteprima(idProgetto, porta, percorso), indirizzoScritto(`http://localhost:${porta}`, percorso));
     // Dipende solo dalla richiesta: `apri` cambia a ogni disegno ma fa sempre la stessa cosa.
   }, [richiesta]);
 
   function alInvio(evento: FormEvent): void {
     evento.preventDefault();
-    const numero = Number(porta.trim());
-    if (!Number.isInteger(numero) || numero < 1 || numero > 65535) {
-      setErrore("La porta è un numero tra 1 e 65535: quella su cui l'applicazione ascolta, per esempio 5173.");
+    const indirizzo = scritto.trim();
+    if (indirizzo === "") {
+      setErrore("Scrivi un indirizzo: la porta dell'applicazione, come 5173, oppure un sito, come 192.168.1.10:8080.");
       return;
     }
-    void apri(numero, "/");
+    void apri(() => apriIndirizzo(idProgetto, indirizzo), indirizzo);
   }
 
   async function chiudi(): Promise<void> {
@@ -96,7 +105,7 @@ export function Anteprima({
     try {
       await chiudiAnteprima(idProgetto);
     } catch (causa) {
-      setErrore(causa instanceof Error ? causa.message : "L'anteprima non si è chiusa.");
+      setErrore(causa instanceof Error ? causa.message : "Il browser non si è chiuso.");
     }
   }
 
@@ -115,19 +124,21 @@ export function Anteprima({
       <Applicazione idProgetto={idProgetto} nomeAmbiente={nomeAmbiente} />
       <form className="anteprima-barra" onSubmit={alInvio}>
         <label>
-          <span className="tenue">localhost:</span>
           <input
             type="text"
-            inputMode="numeric"
-            aria-label={`Porta dell'applicazione in ${nomeAmbiente}`}
-            placeholder="porta"
-            maxLength={5}
-            value={porta}
-            onChange={(evento) => setPorta(evento.target.value.replace(/\D/g, ""))}
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-label={`Indirizzo da aprire da ${nomeAmbiente}`}
+            placeholder="5173, localhost:5173 o 192.168.1.10:8080"
+            maxLength={2300}
+            value={scritto}
+            onChange={(evento) => setScritto(evento.target.value)}
           />
         </label>
-        <button type="submit" className={aperta === undefined ? "mini approva" : "mini"} disabled={inCorso || porta === ""}>
-          {inCorso ? "Apro…" : "Apri"}
+        <button type="submit" className={aperta === undefined ? "mini approva" : "mini"} disabled={inCorso || scritto.trim() === ""}>
+          {inCorso ? "Apro…" : "Vai"}
         </button>
         {aperta !== undefined && indirizzo !== undefined && (
           <>
@@ -150,20 +161,21 @@ export function Anteprima({
       )}
       {indirizzo !== undefined && aperta !== undefined ? (
         <iframe
-          key={`${aperta.porta}${aperta.percorso}#${ricarica}`}
+          key={`${aperta.origine}${aperta.percorso}#${ricarica}`}
           className="anteprima-riquadro"
-          title={`Anteprima dell'applicazione sulla porta ${aperta.porta}`}
+          title={`Browser del progetto: ${mostrato ?? ""}`}
           src={indirizzo}
-          // L'applicazione fa ciò che vuole dentro il riquadro, ma non porta altrove la pagina di Shinka.
+          // Il sito fa ciò che vuole dentro il riquadro, ma non porta altrove la pagina di Shinka.
           sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads"
         />
       ) : (
         <div className="vuota-di-pannello">
           <p>
-            Qui vedi l'applicazione web del progetto mentre gira in «{nomeAmbiente}». Avviala con il pulsante qui sopra; se
-            l'hai avviata in un altro modo, scrivi la porta su cui ascolta e premi Apri.
+            Qui vedi l'applicazione web del progetto mentre gira in «{nomeAmbiente}», o un altro sito che «{nomeAmbiente}» raggiunge.
+            Avvia l'applicazione con il pulsante qui sopra, oppure scrivi nella barra una porta (5173) o un indirizzo
+            (192.168.1.10:8080) e premi Vai: le pagine le chiede «{nomeAmbiente}», e arrivano qui attraverso Shinka.
           </p>
-          {diUnAltro && <p className="tenue">Adesso è aperta l'anteprima di un altro progetto: aprendo questa prende il suo posto.</p>}
+          {diUnAltro && <p className="tenue">Adesso il browser è aperto in un altro progetto: aprendolo qui prende il suo posto.</p>}
         </div>
       )}
     </div>

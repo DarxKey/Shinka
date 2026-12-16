@@ -50,6 +50,15 @@ export function indirizzoAnteprima(qui: { protocol: string; hostname: string }, 
   return `${qui.protocol}//${qui.hostname}:${porta}${percorso}`;
 }
 
+/**
+ * Come la barra del browser del progetto scrive ciò che mostra: senza `http://`, che è sottinteso,
+ * e senza la barra finale quando il percorso è solo quella.
+ */
+export function indirizzoScritto(origine: string, percorso: string): string {
+  const senzaSchema = origine.startsWith("http://") ? origine.slice("http://".length) : origine;
+  return percorso === "/" ? senzaSchema : `${senzaSchema}${percorso}`;
+}
+
 /** Ciò che Ctrl fa del tasto battuto subito dopo: Ctrl e C diventano il carattere 3, e così via. */
 export function conCtrl(dati: string): string {
   if (dati.length !== 1) return dati;
