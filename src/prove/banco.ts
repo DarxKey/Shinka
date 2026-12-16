@@ -96,6 +96,7 @@ import type {
   DecisionePermesso,
   RispostaAlleDomande,
   EventoConversazione,
+  OpzioniInvio,
   PortaConversazione,
 } from "../protocollo/eventi.ts";
 
@@ -109,6 +110,8 @@ export class ConversazioneFinta implements PortaConversazione {
   readonly configurazione: ConfigurazioneConversazione | undefined;
   preparazioni = 0;
   inviati: string[] = [];
+  /** I messaggi mandati con «Interrompi e manda» (ADR 0086). */
+  inviatiSubito: string[] = [];
   /** Gli allegati dei messaggi che ne avevano, nell'ordine in cui sono arrivati. */
   allegati: Allegato[][] = [];
   /** Le impostazioni cambiate dopo l'apertura, nell'ordine in cui sono arrivate. */
@@ -145,8 +148,9 @@ export class ConversazioneFinta implements PortaConversazione {
   imposta(impostazioni: ImpostazioniConversazione): void {
     this.impostazioni.push(impostazioni);
   }
-  invia(testo: string, allegati: Allegato[] = []): void {
+  invia(testo: string, allegati: Allegato[] = [], opzioni?: OpzioniInvio): void {
     this.inviati.push(testo);
+    if (opzioni?.subito === true) this.inviatiSubito.push(testo);
     if (allegati.length > 0) this.allegati.push(allegati);
     // Come la conversazione vera: il messaggio e l'inizio del turno diventano eventi.
     this.emetti({ tipo: "messaggio-proprietario", id: `m${this.inviati.length}`, testo, modificabile: true });

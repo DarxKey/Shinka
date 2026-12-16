@@ -24,7 +24,7 @@ import { conICommenti, svuotaCommenti, togliCommento, useCommenti } from "./comm
 import type { TurnoModificato } from "./PannelloModifiche.tsx";
 import type { FileDeiComandi } from "../../src/protocollo/modifiche.ts";
 import { chiediPosizione } from "./posizione.ts";
-import { modoDelPulsante, PulsanteDiInvio } from "./PulsanteDiInvio.tsx";
+import { conInterrompiEManda, modoDelPulsante, PulsanteDiInvio } from "./PulsanteDiInvio.tsx";
 import { Attesa } from "./Attesa.tsx";
 import { FornitoreChat } from "./ContestoChat.ts";
 import { Controlli } from "./Controlli.tsx";
@@ -406,7 +406,15 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
     aggiungiFile(incollati);
   }
 
-  async function invia(evento?: FormEvent): Promise<void> {
+  /** Con `subito`, mentre il motore lavora, il lavoro si ferma e il messaggio parte dopo (ADR 0086). */
+  const statoDelPulsante = {
+    occupata,
+    invio,
+    daMandare: bozza.trim() !== "" || scelti.length > 0 || commenti.length > 0,
+    bloccata: bloccata !== undefined,
+  };
+
+  async function invia(evento?: FormEvent, subito = false): Promise<void> {
     evento?.preventDefault();
     const testo = bozza.trim();
     if ((testo === "" && scelti.length === 0 && commenti.length === 0) || bloccata !== undefined || invio) return;
@@ -429,7 +437,7 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
       if (difetto !== undefined) throw new Error(difetto);
       // Il messaggio può tornare dal centro prima che la richiesta finisca: la chat lo segue già.
       segueIlFondo.current = true;
-      await inviaMessaggio(base, conICommenti(testo, commenti), allegati);
+      await inviaMessaggio(base, conICommenti(testo, commenti), allegati, subito ? { subito: true } : undefined);
       if (commenti.length > 0) svuotaCommenti(base);
       setBozza("");
       setScelti([]);
@@ -686,6 +694,14 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
                 </ul>
               </div>
             )}
+            {conInterrompiEManda(statoDelPulsante) && (
+              <div className="interrompi-e-manda" role="status">
+                <span className="tenue">Con Invio {nomeMotore} lo legge al prossimo passo, finito ciò che sta facendo.</span>
+                <button type="button" className="mini" onClick={() => void invia(undefined, true)}>
+                  Interrompi e manda
+                </button>
+              </div>
+            )}
             {inCoda !== undefined && (
               <div className="messaggio-in-coda">
                 <div>
@@ -811,7 +827,7 @@ export function Chat(proprieta: ProprietaChat): ReactNode {
                 onPaste={allIncolla}
               />
               <PulsanteDiInvio
-                modo={modoDelPulsante({ occupata, invio, daMandare: bozza.trim() !== "" || scelti.length > 0 || commenti.length > 0, bloccata: bloccata !== undefined })}
+                modo={modoDelPulsante(statoDelPulsante)}
                 alInterrompi={() => void interrompi(base).catch(() => {})}
               />
             </div>

@@ -22,6 +22,7 @@ import type {
   EventoArchiviato,
   EventoConversazione,
   IndiceArchivio,
+  OpzioniInvio,
   OrigineMessaggio,
   PortaConversazione,
   UscitaAttivita,
@@ -521,7 +522,10 @@ export class Home implements PortaConversazione {
     this.#porta.prepara();
   }
 
-  invia(testo: string, allegati: Allegato[] = [], origine?: OrigineMessaggio): void {
+  /** Il terzo argomento dice da dove arriva il messaggio, oppure come parte (`subito`, ADR 0086). */
+  invia(testo: string, allegati: Allegato[] = [], comeOppureDa?: OrigineMessaggio | OpzioniInvio): void {
+    const origine = typeof comeOppureDa === "string" ? comeOppureDa : undefined;
+    const opzioni = typeof comeOppureDa === "object" ? comeOppureDa : undefined;
     const messaggio: Messaggio = { testo, allegati, ...(origine === undefined ? {} : { origine }) };
     if (this.#passaggio !== undefined || this.#inPassaggio) {
       this.#inCoda.push(messaggio);
@@ -539,7 +543,7 @@ export class Home implements PortaConversazione {
     // La conversazione pubblica il messaggio mentre lo riceve: è lì che gli si scrive da dove arriva.
     this.#origineInConsegna = origine;
     try {
-      this.#porta.invia(testo, allegati);
+      this.#porta.invia(testo, allegati, opzioni);
     } finally {
       this.#origineInConsegna = undefined;
     }

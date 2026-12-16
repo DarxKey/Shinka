@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { modoDelPulsante, type ModoDelPulsante } from "./invio.ts";
+import { conInterrompiEManda, modoDelPulsante, type ModoDelPulsante } from "./invio.ts";
 
-export { modoDelPulsante };
+export { conInterrompiEManda, modoDelPulsante };
 
 const ETICHETTE: Record<ModoDelPulsante, string> = {
   invia: "Invia",

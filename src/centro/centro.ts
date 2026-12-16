@@ -43,7 +43,7 @@ import { leggiEsitiPreparazione, SKILL_DI_PARTENZA } from "../protocollo/avvio-p
 import { azioneIntera } from "./storia-leggera.ts";
 import { cercaNelleConversazioni, type ConversazioneDaCercare } from "./ricerca.ts";
 import { esportaInMarkdown, nomeDellEsportazione } from "./esportazione.ts";
-import { FINE_STORIA, leggiAnteprimaRiavvolgimento, leggiRispostaAlleDomande, type DecisionePermesso, type EventoArchiviato, type EventoConversazione } from "../protocollo/eventi.ts";
+import { FINE_STORIA, leggiAnteprimaRiavvolgimento, leggiRispostaAlleDomande, type DecisionePermesso, type EventoArchiviato, type EventoConversazione, type OpzioniInvio } from "../protocollo/eventi.ts";
 import {
   leggiStatoAmministratore,
   NOME_TLS_DEI_NODI,
@@ -250,6 +250,8 @@ const CORPO_MESSAGGIO = {
   additionalProperties: false,
   properties: {
     testo: { type: "string", maxLength: 20_000 },
+    // «Interrompi e manda» (ADR 0086): ferma il lavoro in corso e fa partire subito il messaggio.
+    subito: { type: "boolean" },
     allegati: {
       type: "array",
       items: {
@@ -283,15 +285,16 @@ const CORPO_IMPOSTAZIONI = {
 interface CorpoMessaggio {
   testo: string;
   allegati?: unknown;
+  subito?: boolean;
 }
 
 /** Legge un messaggio del proprietario; un testo d'errore se non si può accettare. */
-function leggiMessaggio(corpo: CorpoMessaggio): { testo: string; allegati: Allegato[] } | string {
+function leggiMessaggio(corpo: CorpoMessaggio): { testo: string; allegati: Allegato[]; opzioni?: OpzioniInvio } | string {
   const allegati = leggiAllegati(corpo.allegati);
   if (allegati === undefined) return "Gli allegati sono troppi, troppo pesanti o non leggibili.";
   const testo = corpo.testo.trim();
   if (testo === "" && allegati.length === 0) return "Il messaggio è vuoto.";
-  return { testo, allegati };
+  return { testo, allegati, ...(corpo.subito === true ? { opzioni: { subito: true } } : {}) };
 }
 
 export interface OpzioniCentro {
@@ -739,7 +742,7 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
       if (typeof messaggio === "string") return risposta.code(400).send({ errore: messaggio });
       const casa = homeDi(richiesta);
       if (casa === undefined) return risposta.code(404).send(CHAT_NON_APERTA);
-      casa.invia(messaggio.testo, messaggio.allegati);
+      casa.invia(messaggio.testo, messaggio.allegati, messaggio.opzioni);
       return risposta.code(202).send({ accettato: true });
     },
   );
@@ -2509,7 +2512,7 @@ export async function creaCentro(opzioni: OpzioniCentro): Promise<FastifyInstanc
         return risposta.code(404).send({ errore: "Progetto non trovato." });
       }
       try {
-        lavori.invia(richiesta.params.id, messaggio.testo, messaggio.allegati);
+        lavori.invia(richiesta.params.id, messaggio.testo, messaggio.allegati, undefined, messaggio.opzioni);
       } catch (errore) {
         if (errore instanceof AmbienteSpento) {
           return risposta.code(409).send({ errore: errore.message });

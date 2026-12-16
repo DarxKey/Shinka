@@ -371,7 +371,7 @@ export class LavoroDelNodo {
         this.#imposta(comando.idConversazione, comando.impostazioni);
         return;
       case "messaggio":
-        this.#conversazioni.get(comando.idConversazione)?.invia(comando.testo, comando.allegati);
+        this.#conversazioni.get(comando.idConversazione)?.invia(comando.testo, comando.allegati, comando.subito === true ? { subito: true } : undefined);
         return;
       case "annota":
         this.#conversazioni.get(comando.idConversazione)?.annota(comando.testo);

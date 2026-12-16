@@ -537,6 +537,7 @@ export function leggiComando(campi: Record<string, unknown>): ComandoPerNodo | u
         idConversazione,
         testo: messaggio,
         ...(allegati.length === 0 ? {} : { allegati }),
+        ...(campi.subito === true ? { subito: true as const } : {}),
       };
     }
     case "annota": {

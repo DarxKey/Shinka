@@ -131,8 +131,9 @@ export async function esci(): Promise<void> {
 }
 
 /** `base` dice a quale conversazione ci si rivolge: quella della Home o quella di un progetto. */
-export async function inviaMessaggio(base: string, testo: string, allegati: Allegato[] = []): Promise<void> {
-  await chiama("POST", `${base}/messaggi`, { testo, ...(allegati.length === 0 ? {} : { allegati }) });
+/** Con `subito` il lavoro in corso si ferma e il messaggio parte dopo: «Interrompi e manda» (ADR 0086). */
+export async function inviaMessaggio(base: string, testo: string, allegati: Allegato[] = [], opzioni?: { subito: true }): Promise<void> {
+  await chiama("POST", `${base}/messaggi`, { testo, ...(allegati.length === 0 ? {} : { allegati }), ...(opzioni === undefined ? {} : opzioni) });
 }
 
 /** Manda alla Home la posizione che il browser ha dato: arriva come un messaggio del proprietario. */

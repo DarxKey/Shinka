@@ -11,3 +11,11 @@ export function modoDelPulsante(stato: { occupata: boolean; invio: boolean; daMa
   if (stato.daMandare) return "invia";
   return stato.occupata ? "interrompi" : "spento";
 }
+
+/**
+ * Se accanto al campo compare «Interrompi e manda» (ADR 0086): solo mentre il motore lavora e c'è
+ * qualcosa da mandare. Invio lo mette nel turno in corso, questo ferma il lavoro e lo fa partire.
+ */
+export function conInterrompiEManda(stato: { occupata: boolean; invio: boolean; daMandare: boolean; bloccata: boolean }): boolean {
+  return stato.occupata && stato.daMandare && !stato.invio && !stato.bloccata;
+}

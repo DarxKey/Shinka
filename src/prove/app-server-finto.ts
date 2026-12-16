@@ -52,6 +52,8 @@ let copie = 0;
 /** Il turno in corso, e chi aspetta un messaggio che vi entri. */
 let turnoInCorso: string | undefined;
 let alMessaggioNelTurno: ((testo: string) => void) | undefined;
+/** Il turno lento è stato interrotto con `turn/interrupt`: finisce subito, come «interrupted». */
+let interrotto = false;
 
 async function turno(threadId: string, idTurno: string, testo: string): Promise<void> {
   turnoInCorso = idTurno;
@@ -148,7 +150,8 @@ async function turno(threadId: string, idTurno: string, testo: string): Promise<
   });
   (storia.get(threadId) ?? []).find((voce) => voce.id === idTurno)?.items.push({ type: "agentMessage", id: "m1", text: detto });
   turnoInCorso = undefined;
-  notifica("turn/completed", { threadId, turn: { id: idTurno, status: "completed", items: [], error: null, durationMs: 1234 } });
+  notifica("turn/completed", { threadId, turn: { id: idTurno, status: interrotto ? "interrupted" : "completed", items: [], error: null, durationMs: 1234 } });
+  interrotto = false;
 }
 
 createInterface({ input: process.stdin }).on("line", (riga) => {
@@ -259,6 +262,8 @@ createInterface({ input: process.stdin }).on("line", (riga) => {
         },
       });
     case "turn/interrupt":
+      interrotto = true;
+      alMessaggioNelTurno?.("(interrotto)");
       return scrivi({ id, result: {} });
     case "account/read":
       if (fileAccesso !== undefined && existsSync(fileAccesso)) return scrivi({ id, result: { account: { type: "chatgpt", email: null, planType: "plus" }, requiresOpenaiAuth: true } });

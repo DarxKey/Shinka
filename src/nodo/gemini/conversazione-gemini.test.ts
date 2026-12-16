@@ -8,6 +8,7 @@ import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { EventoConversazione } from "../../protocollo/eventi.ts";
 import type { ModoPermessi } from "../../protocollo/impostazioni.ts";
+import { apriConversazione } from "../motore.ts";
 import { ConversazioneGemini, modoDiGemini } from "./conversazione-gemini.ts";
 
 const FINTO = [process.execPath, join(import.meta.dirname, "..", "..", "prove", "acp-finto.ts")];
@@ -169,4 +170,36 @@ test("l'avviso finale di quota di Gemini fa fallire il turno, una citazione no",
   conversazione.invia("Spiega " + testi(eventi)[0]);
   await finche(() => conclusi(eventi) === 2, "seconda risposta");
   assert.equal(eventi.filter((e) => e.tipo === "turno-concluso").at(-1)?.riuscito, true);
+});
+
+test("«Interrompi e manda» vale anche con Gemini: il lavoro lento si ferma e il messaggio parte in un turno suo (ADR 0086)", async (t) => {
+  const cartella = mkdtempSync(join(tmpdir(), "shinka-gemini-"));
+  const eventi: EventoConversazione[] = [];
+  const porta = apriConversazione(
+    {
+      cartella,
+      istruzioni: "claude-code",
+      strumenti: "claude-code",
+      strumentiSenzaRichiesta: [],
+      impostazioni: { permessi: "chiedi", motore: "gemini", modello: "gemini-due" },
+      alEvento: (evento) => eventi.push(evento),
+      alIdSessione: () => {},
+    },
+    {
+      predefinito: "gemini",
+      apri: (cfg) => new ConversazioneGemini(cfg, { comando: FINTO, env: { ...process.env, FINTO_ACCESSO: "1", FINTO_REGISTRO: join(cartella, "registro.jsonl") } }),
+    },
+  );
+  t.after(async () => {
+    porta.chiudi();
+    await rm(cartella, { recursive: true, force: true });
+  });
+  porta.invia("Un lavoro lento");
+  await finche(() => eventi.some((evento) => evento.tipo === "turno-iniziato"), "il turno comincia");
+  await new Promise((fatto) => setTimeout(fatto, 500));
+  porta.invia("Ciao", [], { subito: true });
+  await finche(() => conclusi(eventi) === 2, "il turno nuovo finisce");
+  const ordine = eventi.filter((evento) => ["turno-iniziato", "turno-concluso", "messaggio-proprietario"].includes(evento.tipo)).map((evento) => (evento.tipo === "messaggio-proprietario" ? `messaggio:${evento.testo}` : evento.tipo));
+  assert.deepEqual(ordine, ["messaggio:Un lavoro lento", "turno-iniziato", "turno-concluso", "messaggio:Ciao", "turno-iniziato", "turno-concluso"]);
+  assert.partialDeepStrictEqual(eventi.find((evento) => evento.tipo === "turno-concluso"), { interrotto: true });
 });

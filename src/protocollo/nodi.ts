@@ -253,7 +253,8 @@ export type ComandoPerNodo =
   | { tipo: "modelli"; idRichiesta: string }
   /** Cambia le impostazioni di una conversazione già aperta. */
   | { tipo: "imposta"; idConversazione: string; impostazioni: ImpostazioniConversazione }
-  | { tipo: "messaggio"; idConversazione: string; testo: string; allegati?: Allegato[] }
+  /** Con `subito` ferma il lavoro in corso e parte dopo; un nodo di prima lo ignora e lo mette nel turno. */
+  | { tipo: "messaggio"; idConversazione: string; testo: string; allegati?: Allegato[]; subito?: true }
   /** Aggiunge un'informazione al contesto di una conversazione, senza far rispondere Claude. */
   | { tipo: "annota"; idConversazione: string; testo: string }
   /** La risposta del centro a uno strumento di Shinka usato da una conversazione di questo ambiente. */

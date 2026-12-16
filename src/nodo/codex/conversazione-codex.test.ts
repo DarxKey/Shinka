@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { EventoConversazione } from "../../protocollo/eventi.ts";
+import { apriConversazione } from "../motore.ts";
 import { ConversazioneCodex, effortPerCodex, modelliDiCodex, modelloPerCodex, motoreConfigurato, nellaCartella, nelleCartelle, politicaDi, scambiDiCodex, skillDiCodex } from "./conversazione-codex.ts";
 import { comandoLeggibile } from "./traduzione.ts";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
@@ -530,4 +531,35 @@ test("un comando in sfondo va avanti dopo il turno, e quando finisce Shinka lo d
   await finche(() => eventi.filter((evento) => evento.tipo === "turno-concluso").length === 2, "Codex riprende da solo");
   assert.deepEqual(eventi.find((evento) => evento.tipo === "nota"), { tipo: "nota", testo: "Il comando in sfondo «Scarica il file» è finito: la conversazione riprende da sola." });
   assert.match(testi().at(-1) ?? "", /^Ho saputo: \[Shinka\] Il comando in sfondo s1 \(«Scarica il file»\) è finito con codice di uscita 0/);
+});
+
+test("«Interrompi e manda» vale anche con Codex: il turno si ferma e il messaggio ne apre uno suo, invece di entrare in quello (ADR 0086)", async (t) => {
+  const cartella = mkdtempSync(join(tmpdir(), "shinka-codex-"));
+  const eventi: EventoConversazione[] = [];
+  const porta = apriConversazione(
+    {
+      cartella,
+      istruzioni: "claude-code",
+      strumenti: "claude-code",
+      strumentiSenzaRichiesta: [],
+      impostazioni: { permessi: "modifiche-libere", motore: "codex" },
+      alEvento: (evento) => eventi.push(evento),
+      alIdSessione: () => {},
+    },
+    { predefinito: "codex", apri: (cfg) => new ConversazioneCodex(cfg, { comando: FINTO }) },
+  );
+  t.after(async () => {
+    porta.chiudi();
+    await rm(cartella, { recursive: true, force: true });
+  });
+  porta.invia("Fai con calma, lento");
+  await finche(() => eventi.some((evento) => evento.tipo === "turno-iniziato"), "il turno comincia");
+  await new Promise((fatto) => setTimeout(fatto, 300));
+  porta.invia("Ciao", [], { subito: true });
+  await finche(() => eventi.filter((evento) => evento.tipo === "turno-concluso").length === 2, "il turno nuovo finisce");
+  const ordine = eventi.filter((evento) => ["turno-iniziato", "turno-concluso", "messaggio-proprietario"].includes(evento.tipo)).map((evento) => (evento.tipo === "messaggio-proprietario" ? `messaggio:${evento.testo}` : evento.tipo));
+  assert.deepEqual(ordine, ["messaggio:Fai con calma, lento", "turno-iniziato", "turno-concluso", "messaggio:Ciao", "turno-iniziato", "turno-concluso"]);
+  assert.partialDeepStrictEqual(eventi.find((evento) => evento.tipo === "turno-concluso"), { interrotto: true });
+  // Nel turno fermato non è entrato nulla.
+  assert.ok(!eventi.some((evento) => evento.tipo === "testo-concluso" && evento.testo.includes("Nel turno è entrato: Ciao")));
 });

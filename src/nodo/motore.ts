@@ -15,6 +15,7 @@ import type {
   DecisionePermesso,
   EsitoBiforcazione,
   EventoConversazione,
+  OpzioniInvio,
   PortaConversazione,
   RispostaAParte,
   RispostaAlleDomande,
@@ -34,12 +35,17 @@ import { ultimiScambi } from "./ultimi-scambi.ts";
 
 export { motoreConfigurato, type Motore };
 
+/** Quanto si aspetta che il motore interrotto dica che il turno è finito, prima di mandare lo stesso. */
+const ATTESA_INTERRUZIONE_MS = 15_000;
+
 export interface OpzioniMotore {
   /** Come si apre la conversazione di un motore. Nei test, una finta. */
   apri?: (cfg: ConfigurazioneConversazione, motore: Motore) => PortaConversazione;
   /** Il motore delle conversazioni che non ne hanno scelto uno. */
   predefinito?: Motore;
   modelli?: ModelliDeiMotori;
+  /** Quanto si aspetta la fine del turno interrotto da «Interrompi e manda». Nei test, poco. */
+  attesaInterruzioneMs?: number;
 }
 
 let predefinitoImpostato: Motore | undefined;
@@ -94,6 +100,7 @@ class ConversazioneConMotore implements PortaConversazione {
   readonly #apri: (cfg: ConfigurazioneConversazione, motore: Motore) => PortaConversazione;
   readonly #predefinito: Motore;
   readonly #modelli: ModelliDeiMotori;
+  readonly #attesaInterruzioneMs: number;
   #impostazioni: ImpostazioniConversazione;
   #sessioni: SessioniDeiMotori;
   #motore: Motore;
@@ -108,6 +115,12 @@ class ConversazioneConMotore implements PortaConversazione {
   #sondaggioChiesto = false;
   /** L'ultima memoria data a questa conversazione: al cambio di motore la riceve intera anche il nuovo. */
   #memoria: string | undefined;
+  /**
+   * I messaggi di «Interrompi e manda», e quelli arrivati dopo, che aspettano la fine del turno
+   * interrotto: partono insieme, nell'ordine, appena il motore si è fermato.
+   */
+  readonly #dopoLInterruzione: { testo: string; allegati?: Allegato[] }[] = [];
+  #scadenzaInterruzione: NodeJS.Timeout | undefined;
   readonly #smettiDiAscoltare: () => void;
 
   constructor(cfg: ConfigurazioneConversazione, opzioni: OpzioniMotore) {
@@ -115,6 +128,7 @@ class ConversazioneConMotore implements PortaConversazione {
     this.#apri = opzioni.apri ?? apriMotore;
     this.#predefinito = opzioni.predefinito ?? motorePredefinito();
     this.#modelli = opzioni.modelli ?? modelliDeiMotori;
+    this.#attesaInterruzioneMs = opzioni.attesaInterruzioneMs ?? ATTESA_INTERRUZIONE_MS;
     this.#impostazioni = cfg.impostazioni;
     const sessioni = leggiSessioni(cfg.idSessione);
     this.#sessioni = sessioni ?? { ultimo: this.#predefinito, sessioni: {} };
@@ -191,6 +205,7 @@ class ConversazioneConMotore implements PortaConversazione {
         this.#cambioRimandato = false;
         if (this.#scelto() !== this.#motore) this.#cambia(this.#scelto());
       }
+      if (this.#dopoLInterruzione.length > 0) this.#mandaDopoLInterruzione();
     }
   }
 
@@ -313,8 +328,23 @@ class ConversazioneConMotore implements PortaConversazione {
     void this.#modelli.leggi(motore).then(riferisci);
   }
 
-  invia(testo: string, allegati?: Allegato[]): void {
+  invia(testo: string, allegati?: Allegato[], opzioni?: OpzioniInvio): void {
+    // «Interrompi e manda»: vale per ogni motore, perché ognuno sa fermarsi e dire che il turno è finito.
+    if ((opzioni?.subito === true && this.#inTurno) || this.#dopoLInterruzione.length > 0) {
+      this.#dopoLInterruzione.push({ testo, ...(allegati === undefined ? {} : { allegati }) });
+      if (this.#scadenzaInterruzione !== undefined) return;
+      // Se il motore non dice che il turno è finito, i messaggi partono lo stesso: entrano nel turno.
+      this.#scadenzaInterruzione = setTimeout(() => this.#mandaDopoLInterruzione(), this.#attesaInterruzioneMs);
+      void this.#interna.interrompi().catch(() => {});
+      return;
+    }
     this.#esegui(() => this.#interna.invia(testo, allegati));
+  }
+
+  #mandaDopoLInterruzione(): void {
+    clearTimeout(this.#scadenzaInterruzione);
+    this.#scadenzaInterruzione = undefined;
+    for (const { testo, allegati } of this.#dopoLInterruzione.splice(0)) this.#esegui(() => this.#interna.invia(testo, allegati));
   }
 
   annota(testo: string): void {
@@ -397,6 +427,9 @@ class ConversazioneConMotore implements PortaConversazione {
 
   chiudi(): void {
     this.#smettiDiAscoltare();
+    clearTimeout(this.#scadenzaInterruzione);
+    this.#scadenzaInterruzione = undefined;
+    this.#dopoLInterruzione.length = 0;
     this.#interna.chiudi();
   }
 

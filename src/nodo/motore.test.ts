@@ -37,7 +37,9 @@ class Finta implements PortaConversazione {
   decidiPermesso(): boolean {
     return false;
   }
-  async interrompi(): Promise<void> {}
+  async interrompi(): Promise<void> {
+    this.ricevuti.push("interrompi");
+  }
   chiudi(): void {
     this.chiusa = true;
   }
@@ -79,6 +81,7 @@ function prepara(
     {
       predefinito,
       modelli,
+      attesaInterruzioneMs: 30,
       apri: (cfg, motore) => {
         const finta = new Finta(motore, cfg);
         aperte.push(finta);
@@ -315,4 +318,39 @@ test("una chat avviata direttamente su Qwen mostra i modelli degli accessi e una
   assert.ok(ultimo?.tipo === "stato");
   assert.deepEqual(ultimo.stato.modelli?.map((m) => m.valore), ["claude", "codex", "locale:qwen"]);
   assert.equal(sondati.length, 3);
+});
+
+test("«Interrompi e manda» ferma il turno in corso e manda i messaggi quando il motore si è fermato, in ordine (ADR 0086)", () => {
+  const { porta, aperte } = prepara({ permessi: "chiedi" });
+  const finta = aperte[0]!;
+  // Senza un turno in corso parte subito, come con Invio.
+  porta.invia("primo", [], { subito: true });
+  assert.deepEqual(finta.ricevuti, ["invia:primo"]);
+  finta.cfg.alEvento({ tipo: "turno-iniziato" });
+  porta.invia("fermati e fai questo", [], { subito: true });
+  // Uno arrivato mentre il motore si ferma non passa davanti.
+  porta.invia("e poi questo");
+  assert.deepEqual(finta.ricevuti, ["invia:primo", "interrompi"]);
+  finta.cfg.alEvento({ tipo: "turno-concluso", riuscito: false, durataMs: 1 });
+  assert.deepEqual(finta.ricevuti, ["invia:primo", "interrompi", "invia:fermati e fai questo", "invia:e poi questo"]);
+  // Con Invio, a turno in corso, il messaggio entra nel turno come prima.
+  finta.cfg.alEvento({ tipo: "turno-iniziato" });
+  porta.invia("al prossimo passo");
+  assert.equal(finta.ricevuti.at(-1), "invia:al prossimo passo");
+});
+
+test("se il motore interrotto non dice che il turno è finito, il messaggio parte lo stesso", async () => {
+  const { porta, aperte } = prepara({ permessi: "chiedi" });
+  const finta = aperte[0]!;
+  finta.cfg.alEvento({ tipo: "turno-iniziato" });
+  porta.invia("subito", [], { subito: true });
+  assert.deepEqual(finta.ricevuti, ["interrompi"]);
+  await new Promise((fatto) => setTimeout(fatto, 60));
+  assert.deepEqual(finta.ricevuti, ["interrompi", "invia:subito"]);
+  // Chiusa la conversazione, nulla resta in attesa.
+  finta.cfg.alEvento({ tipo: "turno-iniziato" });
+  porta.invia("perso", [], { subito: true });
+  porta.chiudi();
+  await new Promise((fatto) => setTimeout(fatto, 60));
+  assert.equal(finta.ricevuti.includes("invia:perso"), false);
 });

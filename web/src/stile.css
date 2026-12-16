@@ -4957,6 +4957,24 @@ button.torna-giu.aspetta {
   font-size: var(--t-ui);
 }
 
+/* «Interrompi e manda»: solo mentre il motore lavora e c'è qualcosa da mandare (ADR 0086). */
+.interrompi-e-manda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-2);
+  margin-bottom: var(--s-2);
+  padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+  border: 1px solid var(--bordo);
+  border-radius: 12px;
+  font-size: var(--t-ui);
+}
+
+.interrompi-e-manda .tenue {
+  flex: 1 1 14em;
+}
+
 .testo-in-coda {
   max-height: 4.5em;
   overflow: hidden;

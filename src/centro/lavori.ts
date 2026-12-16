@@ -13,6 +13,7 @@ import type {
   AnteprimaRiavvolgimento,
   DecisionePermesso,
   EventoArchiviato,
+  OpzioniInvio,
   PortaConversazione,
   RispostaAlleDomande,
   UscitaAttivita,
@@ -440,6 +441,8 @@ export class LavoriDeiProgetti {
      * turni aperti, poi tornano quelle salvate, che non cambiano.
      */
     perQuestoLavoro?: ModificaImpostazioni,
+    /** Con `subito` ferma il lavoro in corso e parte dopo (ADR 0086). */
+    opzioni?: OpzioniInvio,
   ): void {
     const progetto = this.#progettoDi(idConversazione);
     if (progetto === undefined) throw new Error("Progetto non trovato.");
@@ -457,7 +460,7 @@ export class LavoriDeiProgetti {
     if (nota !== undefined) porta.annota(nota);
     for (const daDire of this.#daDire.get(idConversazione) ?? []) porta.annota(daDire);
     this.#daDire.delete(idConversazione);
-    porta.invia(testo, allegati);
+    porta.invia(testo, allegati, opzioni);
   }
 
   /** Le skill di Shinka sono cambiate: le conversazioni aperte nell'ambiente del centro le rileggono. */

@@ -29,6 +29,7 @@ import type {
   DecisionePermesso,
   EventoConversazione,
   AnteprimaRiavvolgimento,
+  OpzioniInvio,
   PortaConversazione,
   RispostaAParte,
   UscitaAttivita,
@@ -656,7 +657,7 @@ class ConversazioneRemota implements PortaConversazione {
     this.#apri(true);
   }
 
-  invia(testo: string, allegati: Allegato[] = []): void {
+  invia(testo: string, allegati: Allegato[] = [], opzioni?: OpzioniInvio): void {
     const inviato =
       this.#apri() &&
       this.#ambienti.inviaAlNodo(this.idAmbiente, {
@@ -664,6 +665,7 @@ class ConversazioneRemota implements PortaConversazione {
         idConversazione: this.#idConversazione,
         testo,
         ...(allegati.length === 0 ? {} : { allegati }),
+        ...(opzioni?.subito === true ? { subito: true as const } : {}),
       });
     if (!inviato) throw new AmbienteSpento();
   }

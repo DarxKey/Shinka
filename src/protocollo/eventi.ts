@@ -453,10 +453,20 @@ export interface ScambioDellaStoria {
   testo: string;
 }
 
+/** Come parte un messaggio del proprietario. */
+export interface OpzioniInvio {
+  /** «Interrompi e manda»: ferma il lavoro in corso e fa partire subito il messaggio. */
+  subito?: boolean;
+}
+
 export interface PortaConversazione {
   /** Avvia il processo dell'harness senza mandare nulla, per rispondere prima al primo messaggio. */
   prepara(): void;
-  invia(testo: string, allegati?: Allegato[]): void;
+  /**
+   * Con `subito`, mentre il motore lavora: il lavoro in corso si ferma, e il messaggio apre il
+   * turno dopo. Senza, entra nel turno in corso e il motore lo legge al passo successivo.
+   */
+  invia(testo: string, allegati?: Allegato[], opzioni?: OpzioniInvio): void;
   /** Aggiunge un'informazione al contesto senza far rispondere Claude. */
   annota(testo: string): void;
   /** Fa lavorare Claude su un'istruzione di Shinka, che non compare come messaggio del proprietario. */
