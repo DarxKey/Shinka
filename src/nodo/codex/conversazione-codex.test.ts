@@ -533,7 +533,8 @@ test("un comando in sfondo va avanti dopo il turno, e quando finisce Shinka lo d
   assert.match(testi().at(-1) ?? "", /^Ho saputo: \[Shinka\] Il comando in sfondo s1 \(«Scarica il file»\) è finito con codice di uscita 0/);
 });
 
-test("«Interrompi e manda» vale anche con Codex: il turno si ferma e il messaggio ne apre uno suo, invece di entrare in quello (ADR 0086)", async (t) => {
+for (const attesa of [0, 300]) {
+test(`«Interrompi e manda» vale anche con Codex: il turno si ferma e il messaggio ne apre uno suo, anche dopo ${attesa} ms (ADR 0086)`, async (t) => {
   const cartella = mkdtempSync(join(tmpdir(), "shinka-codex-"));
   const eventi: EventoConversazione[] = [];
   const porta = apriConversazione(
@@ -554,7 +555,8 @@ test("«Interrompi e manda» vale anche con Codex: il turno si ferma e il messag
   });
   porta.invia("Fai con calma, lento");
   await finche(() => eventi.some((evento) => evento.tipo === "turno-iniziato"), "il turno comincia");
-  await new Promise((fatto) => setTimeout(fatto, 300));
+  // Con 0 l'interruzione arriva prima che Codex dica quale turno ha aperto.
+  await new Promise((fatto) => setTimeout(fatto, attesa));
   porta.invia("Ciao", [], { subito: true });
   await finche(() => eventi.filter((evento) => evento.tipo === "turno-concluso").length === 2, "il turno nuovo finisce");
   const ordine = eventi.filter((evento) => ["turno-iniziato", "turno-concluso", "messaggio-proprietario"].includes(evento.tipo)).map((evento) => (evento.tipo === "messaggio-proprietario" ? `messaggio:${evento.testo}` : evento.tipo));
@@ -563,3 +565,4 @@ test("«Interrompi e manda» vale anche con Codex: il turno si ferma e il messag
   // Nel turno fermato non è entrato nulla.
   assert.ok(!eventi.some((evento) => evento.tipo === "testo-concluso" && evento.testo.includes("Nel turno è entrato: Ciao")));
 });
+}

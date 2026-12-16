@@ -19,6 +19,7 @@ La regola sta nel motore comune (`src/nodo/motore.ts`), non in quello di un mode
 
 - Il messaggio compare nella chat quando il motore si è fermato, di solito dopo un attimo. Un messaggio mandato con Invio mentre il motore si sta fermando parte dopo, nell'ordine.
 - Se il motore non dice entro quindici secondi che il turno è finito, il messaggio parte lo stesso ed entra nel turno.
+- Un'interruzione chiesta mentre il motore sta ancora partendo vale lo stesso: Claude la ripete quando l'harness comincia a lavorare, Codex quando dice quale turno ha aperto, Gemini non manda il messaggio se la sessione non era ancora aperta.
 - Ciò che lavora in sfondo non si ferma: si ferma il turno, come con il pulsante Interrompi.
 - Un nodo di prima non conosce `subito`: il messaggio entra nel turno come con Invio, finché il nodo non si aggiorna.
 - Funziona nella Home, nelle chat parallele e nei progetti; da Telegram e nei lavori programmati non c'è.

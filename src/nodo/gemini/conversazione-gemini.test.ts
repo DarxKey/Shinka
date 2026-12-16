@@ -172,34 +172,37 @@ test("l'avviso finale di quota di Gemini fa fallire il turno, una citazione no",
   assert.equal(eventi.filter((e) => e.tipo === "turno-concluso").at(-1)?.riuscito, true);
 });
 
-test("«Interrompi e manda» vale anche con Gemini: il lavoro lento si ferma e il messaggio parte in un turno suo (ADR 0086)", async (t) => {
-  const cartella = mkdtempSync(join(tmpdir(), "shinka-gemini-"));
-  const eventi: EventoConversazione[] = [];
-  const porta = apriConversazione(
-    {
-      cartella,
-      istruzioni: "claude-code",
-      strumenti: "claude-code",
-      strumentiSenzaRichiesta: [],
-      impostazioni: { permessi: "chiedi", motore: "gemini", modello: "gemini-due" },
-      alEvento: (evento) => eventi.push(evento),
-      alIdSessione: () => {},
-    },
-    {
-      predefinito: "gemini",
-      apri: (cfg) => new ConversazioneGemini(cfg, { comando: FINTO, env: { ...process.env, FINTO_ACCESSO: "1", FINTO_REGISTRO: join(cartella, "registro.jsonl") } }),
-    },
-  );
-  t.after(async () => {
-    porta.chiudi();
-    await rm(cartella, { recursive: true, force: true });
+for (const attesa of [0, 500]) {
+  test(`«Interrompi e manda» vale anche con Gemini: il lavoro lento si ferma e il messaggio parte in un turno suo, anche dopo ${attesa} ms (ADR 0086)`, async (t) => {
+    const cartella = mkdtempSync(join(tmpdir(), "shinka-gemini-"));
+    const eventi: EventoConversazione[] = [];
+    const porta = apriConversazione(
+      {
+        cartella,
+        istruzioni: "claude-code",
+        strumenti: "claude-code",
+        strumentiSenzaRichiesta: [],
+        impostazioni: { permessi: "chiedi", motore: "gemini", modello: "gemini-due" },
+        alEvento: (evento) => eventi.push(evento),
+        alIdSessione: () => {},
+      },
+      {
+        predefinito: "gemini",
+        apri: (cfg) => new ConversazioneGemini(cfg, { comando: FINTO, env: { ...process.env, FINTO_ACCESSO: "1", FINTO_REGISTRO: join(cartella, "registro.jsonl") } }),
+      },
+    );
+    t.after(async () => {
+      porta.chiudi();
+      await rm(cartella, { recursive: true, force: true });
+    });
+    porta.invia("Un lavoro lento");
+    await finche(() => eventi.some((evento) => evento.tipo === "turno-iniziato"), "il turno comincia");
+    // Con 0 l'interruzione arriva mentre la sessione di Gemini si sta ancora aprendo.
+    await new Promise((fatto) => setTimeout(fatto, attesa));
+    porta.invia("Ciao", [], { subito: true });
+    await finche(() => conclusi(eventi) === 2, "il turno nuovo finisce");
+    const ordine = eventi.filter((evento) => ["turno-iniziato", "turno-concluso", "messaggio-proprietario"].includes(evento.tipo)).map((evento) => (evento.tipo === "messaggio-proprietario" ? `messaggio:${evento.testo}` : evento.tipo));
+    assert.deepEqual(ordine, ["messaggio:Un lavoro lento", "turno-iniziato", "turno-concluso", "messaggio:Ciao", "turno-iniziato", "turno-concluso"]);
+    assert.partialDeepStrictEqual(eventi.find((evento) => evento.tipo === "turno-concluso"), { interrotto: true });
   });
-  porta.invia("Un lavoro lento");
-  await finche(() => eventi.some((evento) => evento.tipo === "turno-iniziato"), "il turno comincia");
-  await new Promise((fatto) => setTimeout(fatto, 500));
-  porta.invia("Ciao", [], { subito: true });
-  await finche(() => conclusi(eventi) === 2, "il turno nuovo finisce");
-  const ordine = eventi.filter((evento) => ["turno-iniziato", "turno-concluso", "messaggio-proprietario"].includes(evento.tipo)).map((evento) => (evento.tipo === "messaggio-proprietario" ? `messaggio:${evento.testo}` : evento.tipo));
-  assert.deepEqual(ordine, ["messaggio:Un lavoro lento", "turno-iniziato", "turno-concluso", "messaggio:Ciao", "turno-iniziato", "turno-concluso"]);
-  assert.partialDeepStrictEqual(eventi.find((evento) => evento.tipo === "turno-concluso"), { interrotto: true });
-});
+}

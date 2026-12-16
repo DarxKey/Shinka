@@ -622,6 +622,8 @@ export class Conversazione implements PortaConversazione {
             this.#disarmaInattivita();
             this.#cfg.alEvento({ tipo: "turno-iniziato" });
           }
+          // Un'interruzione chiesta mentre l'harness partiva va persa: la si ripete ora che lavora.
+          if (messaggio.state === "running" && this.#interruzioneRichiesta) void sessione.interrupt().catch(() => {});
           if (messaggio.state === "idle") this.#chiudiTurniRimasti();
           continue;
         }

@@ -176,6 +176,8 @@ export class ConversazioneCodex implements PortaConversazione {
   #traduzione = new TraduzioneCodex();
   /** Il turno di Codex in corso, se c'è. */
   #turno: string | undefined;
+  /** Interrotto prima che Codex dicesse quale turno ha aperto: si ferma appena lo dice. */
+  #interruzioneChiesta = false;
   /** Vero da quando Shinka ha aperto un turno, prima ancora che Codex dica il suo identificativo. */
   #inTurno = false;
   /** Le note per Claude che aspettano il prossimo messaggio: Codex non ha messaggi che non chiedano risposta. */
@@ -589,9 +591,21 @@ export class ConversazioneCodex implements PortaConversazione {
   }
 
   async interrompi(): Promise<void> {
-    if (this.#turno === undefined || this.#idThread === undefined || this.#cliente === undefined) return;
+    if (this.#turno === undefined || this.#idThread === undefined || this.#cliente === undefined) {
+      // Il turno sta partendo: Codex non ha ancora detto quale. Si ferma appena lo dice.
+      if (this.#inTurno) this.#interruzioneChiesta = true;
+      return;
+    }
     const cliente = await this.#cliente;
     await cliente.richiedi("turn/interrupt", { threadId: this.#idThread, turnId: this.#turno }).catch(() => {});
+  }
+
+  /** Codex ha detto quale turno ha aperto: se il proprietario lo aveva già interrotto, si ferma adesso. */
+  #turnoSaputo(turno: string): void {
+    this.#turno = turno;
+    if (!this.#interruzioneChiesta) return;
+    this.#interruzioneChiesta = false;
+    void this.interrompi();
   }
 
   /** La conversazione si chiude davvero: con lei i suoi comandi in sfondo, come con Claude. */
@@ -801,7 +815,7 @@ export class ConversazioneCodex implements PortaConversazione {
         ...(effortPerCodex(this.#impostazioni.impegno) === undefined ? {} : { effort: effortPerCodex(this.#impostazioni.impegno) }),
         summary: "auto",
       })) as { turn?: { id?: unknown } };
-      if (typeof risposta.turn?.id === "string" && this.#inTurno) this.#turno = risposta.turn.id;
+      if (typeof risposta.turn?.id === "string" && this.#inTurno) this.#turnoSaputo(risposta.turn.id);
     })();
     this.#invio = invio;
     void invio
@@ -853,7 +867,7 @@ export class ConversazioneCodex implements PortaConversazione {
     }
     if (metodo === "turn/started") {
       const turno = parametri.turn as { id?: unknown } | undefined;
-      if (typeof turno?.id === "string") this.#turno = turno.id;
+      if (typeof turno?.id === "string") this.#turnoSaputo(turno.id);
       this.#diffDelTurno = undefined;
       this.#toccati.clear();
       if (!this.#inTurno) {
@@ -872,6 +886,7 @@ export class ConversazioneCodex implements PortaConversazione {
       const concluso = (parametri.turn as { id?: unknown } | undefined)?.id ?? this.#turno;
       if (typeof concluso === "string") void this.#registraModifiche(concluso).catch(() => {});
       this.#turno = undefined;
+      this.#interruzioneChiesta = false;
       this.#inTurno = false;
       this.#fineDelTurno.abort();
       this.#fineDelTurno = new AbortController();
@@ -999,6 +1014,7 @@ export class ConversazioneCodex implements PortaConversazione {
     if (!this.#inTurno) return;
     this.#inTurno = false;
     this.#turno = undefined;
+    this.#interruzioneChiesta = false;
     this.#cfg.alEvento({ tipo: "turno-concluso", riuscito: false, durataMs: 0, errore: motivo });
   }
 

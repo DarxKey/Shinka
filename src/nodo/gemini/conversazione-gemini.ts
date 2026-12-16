@@ -84,6 +84,8 @@ export class ConversazioneGemini implements PortaConversazione {
   #spazi: string[] = [];
   /** I messaggi mandati e non ancora conclusi: il turno finisce quando arriva a zero. */
   #richiesteInCorso = 0;
+  /** Il proprietario ha interrotto il turno: vale anche se la sessione non era ancora aperta. */
+  #interruzioneChiesta = false;
   #inizioTurno = 0;
   #token = { ingresso: 0, uscita: 0 };
   readonly #note: string[] = [];
@@ -167,7 +169,10 @@ export class ConversazioneGemini implements PortaConversazione {
   }
 
   async interrompi(): Promise<void> {
-    if (!this.#inTurno || this.#idSessione === undefined || this.#cliente === undefined) return;
+    if (!this.#inTurno) return;
+    // Se la sessione si sta ancora aprendo, il messaggio non parte: il turno finisce come interrotto.
+    this.#interruzioneChiesta = true;
+    if (this.#idSessione === undefined || this.#cliente === undefined) return;
     const cliente = await this.#cliente.catch(() => undefined);
     cliente?.notifica("session/cancel", { sessionId: this.#idSessione });
     // Le richieste di permesso in attesa si abbandonano.
@@ -389,7 +394,10 @@ export class ConversazioneGemini implements PortaConversazione {
           ...testi.map((text) => ({ type: "text", text })),
           ...immagini.map((immagine) => ({ type: "image", mimeType: immagine.tipo, data: immagine.dati })),
         ];
-        esito = (await cliente.richiedi("session/prompt", { sessionId: this.#idSessione, prompt }, 0)) as typeof esito;
+        // Interrotto mentre la sessione si apriva: il messaggio non parte, e il turno finisce interrotto.
+        esito = this.#interruzioneChiesta
+          ? { stopReason: "cancelled" }
+          : ((await cliente.richiedi("session/prompt", { sessionId: this.#idSessione, prompt }, 0)) as typeof esito);
       } catch (causa) {
         errore = causa instanceof ErroreGemini && causa.codice === SENZA_ACCESSO ? SENZA_ACCESSO_IN_PAROLE : `Gemini: ${causa instanceof Error ? causa.message : String(causa)}`;
       }
@@ -404,6 +412,7 @@ export class ConversazioneGemini implements PortaConversazione {
   }
 
   #concludi(motivo: unknown, errore: string | undefined): void {
+    this.#interruzioneChiesta = false;
     this.#domande.annullaTutte();
     this.#fineDelTurno.abort();
     this.#fineDelTurno = new AbortController();

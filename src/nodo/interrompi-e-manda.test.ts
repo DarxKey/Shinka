@@ -70,7 +70,8 @@ async function finche(condizione: () => boolean, cosa: string, ms = 60_000): Pro
   }
 }
 
-test("«Interrompi e manda» ferma il comando in corso e il messaggio arriva subito in un turno suo (ADR 0086)", { skip: salta, timeout: 120_000 }, async (t) => {
+for (const quando of ["a comando partito", "mentre Claude Code parte"] as const) {
+test(`«Interrompi e manda» ferma il lavoro in corso e il messaggio arriva subito in un turno suo, ${quando} (ADR 0086)`, { skip: salta, timeout: 120_000 }, async (t) => {
   const finto = await gateway();
   t.after(() => finto.chiudi());
   const cartella = mkdtempSync(join(tmpdir(), "shinka-interrompi-"));
@@ -98,10 +99,12 @@ test("«Interrompi e manda» ferma il comando in corso e il messaggio arriva sub
   t.after(() => porta.chiudi());
 
   porta.invia("Lavora.");
-  // Il modello ha chiesto il comando lungo, e il comando è partito.
-  await finche(() => finto.storie.length >= 1, "il modello chiede il comando");
-  await new Promise((fatto) => setTimeout(fatto, 2_000));
-  assert.equal(eventi.filter((evento) => evento.tipo === "turno-concluso").length, 0);
+  if (quando === "a comando partito") {
+    // Il modello ha chiesto il comando lungo, e il comando è partito.
+    await finche(() => finto.storie.length >= 1, "il modello chiede il comando");
+    await new Promise((fatto) => setTimeout(fatto, 2_000));
+    assert.equal(eventi.filter((evento) => evento.tipo === "turno-concluso").length, 0);
+  }
 
   const partito = Date.now();
   porta.invia("ALT", [], { subito: true });
@@ -117,3 +120,4 @@ test("«Interrompi e manda» ferma il comando in corso e il messaggio arriva sub
   // Il comando lungo non è arrivato in fondo.
   assert.ok(!finto.storie.some((storia) => storia.includes("finito")), "il comando è stato fermato");
 });
+}
