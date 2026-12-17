@@ -566,3 +566,38 @@ test(`«Interrompi e manda» vale anche con Codex: il turno si ferma e il messag
   assert.ok(!eventi.some((evento) => evento.tipo === "testo-concluso" && evento.testo.includes("Nel turno è entrato: Ciao")));
 });
 }
+
+test("un'estensione che non è partita si riprova al messaggio dopo, nella stessa chat, anche con Codex (ADR 0087)", async (t) => {
+  const cartella = mkdtempSync(join(tmpdir(), "shinka-codex-"));
+  const eventi: EventoConversazione[] = [];
+  let vaultAperto = false;
+  const porta = apriConversazione(
+    {
+      cartella,
+      istruzioni: "claude-code",
+      strumenti: "claude-code",
+      strumentiSenzaRichiesta: [],
+      impostazioni: { permessi: "modifiche-libere", motore: "codex" },
+      estensioni: {
+        plugin: () => [],
+        server: async () => (vaultAperto ? { server: {}, nonPartite: [] } : { server: {}, nonPartite: [{ nome: "appunti", motivo: "Il vault è chiuso." }] }),
+      },
+      alEvento: (evento) => eventi.push(evento),
+      alIdSessione: () => {},
+    },
+    { predefinito: "codex", apri: (cfg) => new ConversazioneCodex(cfg, { comando: FINTO }) },
+  );
+  t.after(async () => {
+    porta.chiudi();
+    await rm(cartella, { recursive: true, force: true });
+  });
+  const finiti = () => eventi.filter((evento) => evento.tipo === "turno-concluso").length;
+  porta.invia("Ciao");
+  await finche(() => finiti() === 1, "il primo turno finisce");
+  assert.ok(eventi.some((evento) => evento.tipo === "errore" && evento.messaggio.includes('"appunti" non è partita') && evento.messaggio.endsWith("Riprovo con il prossimo messaggio.")));
+  vaultAperto = true;
+  porta.invia("Ciao");
+  await finche(() => finiti() === 2, "il secondo turno finisce");
+  assert.ok(eventi.some((evento) => evento.tipo === "nota" && evento.testo === 'L\'estensione "appunti" ora è attiva in questa conversazione.'));
+  assert.equal(eventi.filter((evento) => evento.tipo === "errore").length, 1);
+});

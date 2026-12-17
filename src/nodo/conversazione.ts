@@ -48,6 +48,7 @@ import type {
 } from "../protocollo/impostazioni.ts";
 import { controlloDelleDomande, DomandeInSospeso, type ChiediRisposte } from "./domande.ts";
 import type { FonteEstensioni } from "./estensioni.ts";
+import { EstensioniMancanti } from "./estensioni-mancanti.ts";
 import { nuovoStato, risultatoDiUnaNota, traduci } from "./traduzione.ts";
 
 export interface ConfigurazioneConversazione {
@@ -170,6 +171,8 @@ export class Conversazione implements PortaConversazione {
   #inSfondo = new Set<string>();
   /** Vero da quando il proprietario chiede di fermare il turno fino a che il turno si chiude. */
   #interruzioneRichiesta = false;
+  /** Le estensioni che nell'ultimo avvio non sono partite (ADR 0087). */
+  readonly #mancanti: EstensioniMancanti;
   #timerInattivita: NodeJS.Timeout | undefined;
   readonly #permessi = new Map<string, PermessoInAttesa>();
   readonly #domande: DomandeInSospeso;
@@ -189,6 +192,7 @@ export class Conversazione implements PortaConversazione {
     this.#idSessione = cfg.idSessione === "" ? undefined : cfg.idSessione;
     this.#impostazioni = cfg.impostazioni;
     this.#domande = new DomandeInSospeso(cfg.alEvento);
+    this.#mancanti = new EstensioniMancanti(cfg.alEvento);
   }
 
   prepara(): void {
@@ -727,15 +731,12 @@ export class Conversazione implements PortaConversazione {
       if (this.#query !== sessione) return;
       nonPartite.push({ nome: "", motivo: testoErrore(errore) });
     }
-    for (const { nome, motivo } of nonPartite) {
-      this.#cfg.alEvento({
-        tipo: "errore",
-        messaggio:
-          nome === ""
-            ? `Le estensioni non sono partite in questa conversazione: ${motivo}`
-            : `L'estensione "${nome}" non è partita in questa conversazione: ${motivo}`,
-      });
-    }
+    if (this.#query === sessione) this.#mancanti.esito(nonPartite);
+  }
+
+  estensioniDaRiprovare(): boolean {
+    // Far ripartire il processo fermerebbe ciò che lavora in background: si riprova dopo.
+    return this.#mancanti.daRiprovare && this.#inSfondo.size === 0;
   }
 
   /** Apre un turno se non ce n'è uno in corso: vero se lo ha aperto. Un turno alla volta, come nell'harness. */

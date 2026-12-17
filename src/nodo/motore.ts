@@ -338,13 +338,22 @@ class ConversazioneConMotore implements PortaConversazione {
       void this.#interna.interrompi().catch(() => {});
       return;
     }
-    this.#esegui(() => this.#interna.invia(testo, allegati));
+    this.#esegui(() => this.#inviaAllInterna(testo, allegati));
+  }
+
+  /**
+   * Un messaggio del proprietario al motore. Se nell'ultimo avvio qualche estensione non è partita
+   * e non c'è un turno in corso, il processo riparte prima: il messaggio le riprova (ADR 0087).
+   */
+  #inviaAllInterna(testo: string, allegati?: Allegato[]): void {
+    if (!this.#inTurno && this.#interna.estensioniDaRiprovare?.() === true) this.#interna.ricaricaEstensioni?.();
+    this.#interna.invia(testo, allegati);
   }
 
   #mandaDopoLInterruzione(): void {
     clearTimeout(this.#scadenzaInterruzione);
     this.#scadenzaInterruzione = undefined;
-    for (const { testo, allegati } of this.#dopoLInterruzione.splice(0)) this.#esegui(() => this.#interna.invia(testo, allegati));
+    for (const { testo, allegati } of this.#dopoLInterruzione.splice(0)) this.#esegui(() => this.#inviaAllInterna(testo, allegati));
   }
 
   annota(testo: string): void {
@@ -439,5 +448,9 @@ class ConversazioneConMotore implements PortaConversazione {
 
   ricaricaEstensioni(): void {
     this.#interna.ricaricaEstensioni?.();
+  }
+
+  estensioniDaRiprovare(): boolean {
+    return this.#interna.estensioniDaRiprovare?.() ?? false;
   }
 }

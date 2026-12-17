@@ -40,6 +40,14 @@ class Finta implements PortaConversazione {
   async interrompi(): Promise<void> {
     this.ricevuti.push("interrompi");
   }
+  mancanti = false;
+  estensioniDaRiprovare(): boolean {
+    return this.mancanti;
+  }
+  ricaricaEstensioni(): void {
+    this.ricevuti.push("riparte");
+    this.mancanti = false;
+  }
   chiudi(): void {
     this.chiusa = true;
   }
@@ -353,4 +361,20 @@ test("se il motore interrotto non dice che il turno è finito, il messaggio part
   porta.chiudi();
   await new Promise((fatto) => setTimeout(fatto, 60));
   assert.equal(finta.ricevuti.includes("invia:perso"), false);
+});
+
+test("se un'estensione non è partita, il prossimo messaggio fa ripartire il processo, ma non a metà turno (ADR 0087)", () => {
+  const { porta, aperte } = prepara({ permessi: "chiedi" });
+  const finta = aperte[0]!;
+  porta.invia("primo");
+  assert.deepEqual(finta.ricevuti, ["invia:primo"]);
+  finta.mancanti = true;
+  // A metà turno il messaggio entra nel turno: il processo non si ferma.
+  finta.cfg.alEvento({ tipo: "turno-iniziato" });
+  porta.invia("nel turno");
+  assert.deepEqual(finta.ricevuti, ["invia:primo", "invia:nel turno"]);
+  finta.cfg.alEvento({ tipo: "turno-concluso", riuscito: true, durataMs: 1 });
+  porta.invia("dopo");
+  assert.deepEqual(finta.ricevuti, ["invia:primo", "invia:nel turno", "riparte", "invia:dopo"]);
+  assert.equal(porta.estensioniDaRiprovare?.(), false);
 });

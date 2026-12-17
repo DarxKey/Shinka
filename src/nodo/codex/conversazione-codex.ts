@@ -36,6 +36,7 @@ import { improntaDegliStrumenti, StrumentiPerCodex, strumentiDelThread, type Spa
 import { ultimiScambi } from "../ultimi-scambi.ts";
 import type { Domanda, RispostaAlleDomande } from "../../protocollo/eventi.ts";
 import { limitiDi, TraduzioneCodex } from "./traduzione.ts";
+import { EstensioniMancanti } from "../estensioni-mancanti.ts";
 import { ComandiInSfondo, ISTRUZIONI_IN_SFONDO, messaggioDiFine, notaDiFine, SPAZIO_SFONDO, STRUMENTO_AVVIA, strumentiInSfondo } from "../in-sfondo.ts";
 
 const INATTIVITA_PREDEFINITA_MS = 15 * 60 * 1000;
@@ -178,6 +179,10 @@ export class ConversazioneCodex implements PortaConversazione {
   #turno: string | undefined;
   /** Interrotto prima che Codex dicesse quale turno ha aperto: si ferma appena lo dice. */
   #interruzioneChiesta = false;
+  /** Gli app-server spenti da Shinka: la loro fine non chiude il turno di quello nuovo. */
+  readonly #spenti = new WeakSet<Promise<ClienteAppServer>>();
+  /** Le estensioni che nell'ultimo avvio non sono partite (ADR 0087). */
+  readonly #mancanti: EstensioniMancanti;
   /** Vero da quando Shinka ha aperto un turno, prima ancora che Codex dica il suo identificativo. */
   #inTurno = false;
   /** Le note per Claude che aspettano il prossimo messaggio: Codex non ha messaggi che non chiedano risposta. */
@@ -216,6 +221,7 @@ export class ConversazioneCodex implements PortaConversazione {
   constructor(cfg: ConfigurazioneConversazione, opzioni: OpzioniCodex = {}) {
     this.#cfg = cfg;
     this.#o = opzioni;
+    this.#mancanti = new EstensioniMancanti(cfg.alEvento);
     this.#modifiche = new RegistroModifiche(cfg.cartella, cfg.cartellaModifiche, {
       alStato: (fileDeiComandi) => cfg.alEvento({ tipo: "stato", stato: { fileDeiComandi } }),
     });
@@ -248,6 +254,10 @@ export class ConversazioneCodex implements PortaConversazione {
     if (!this.#inTurno) this.#spegni();
   }
 
+  estensioniDaRiprovare(): boolean {
+    return this.#mancanti.daRiprovare;
+  }
+
   #strumentiPronti(): Promise<StrumentiPerCodex> {
     if (this.#strumenti === undefined) {
       const apertura = StrumentiPerCodex.apri({ ...this.#cfg.strumentiNostri?.(), [SPAZIO_SFONDO]: strumentiInSfondo(this.#inSfondo) });
@@ -271,9 +281,7 @@ export class ConversazioneCodex implements PortaConversazione {
   async #serverDelleEstensioni(): Promise<Record<string, unknown>> {
     if (this.#cfg.estensioni === undefined) return {};
     const { server, nonPartite } = await this.#cfg.estensioni.server(undefined, "codex");
-    for (const { nome, motivo } of nonPartite) {
-      this.#cfg.alEvento({ tipo: "errore", messaggio: `L'estensione "${nome}" non è partita in questa conversazione: ${motivo}` });
-    }
+    this.#mancanti.esito(nonPartite);
     const configurati: Record<string, unknown> = {};
     for (const [nome, configurazione] of Object.entries(server)) {
       if ("command" in configurazione) {
@@ -619,7 +627,11 @@ export class ConversazioneCodex implements PortaConversazione {
     this.#disarmaInattivita();
     const cliente = this.#cliente;
     this.#cliente = undefined;
-    void cliente?.then((aperto) => aperto.chiudi()).catch(() => {});
+    if (cliente === undefined) return;
+    this.#spenti.add(cliente);
+    // Spento a metà turno, il turno finisce qui: il processo che finirà dopo non lo dice più.
+    if (this.#inTurno) this.#chiudiTurno("La conversazione si è chiusa prima della risposta. Chiuso da Shinka.");
+    void cliente.then((aperto) => aperto.chiudi()).catch(() => {});
   }
 
   /** Avvia l'app-server, se serve, e apre o riprende il thread. */
@@ -1019,6 +1031,8 @@ export class ConversazioneCodex implements PortaConversazione {
   }
 
   #finito(avvio: Promise<ClienteAppServer>, motivo: string): void {
+    // Un app-server spento da Shinka: la sua fine non riguarda il turno di adesso, che è di un altro.
+    if (this.#spenti.has(avvio)) return;
     if (this.#cliente === avvio) this.#cliente = undefined;
     this.#chiudiTurno(`La conversazione si è chiusa prima della risposta. ${motivo}`.trim());
   }

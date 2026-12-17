@@ -26,6 +26,7 @@ import { RaccoltaStrumenti, SPAZIO_ESTESI, STRUMENTO_DESCRIVI } from "../raccolt
 import { cartellaDelleSkill, type CartellaDelleSkill } from "../skill-agenti.ts";
 import { PonteStrumenti, type ServerMcpAcp } from "./ponte-strumenti.ts";
 import { modelliDiGemini, TraduzioneGemini } from "./traduzione.ts";
+import { EstensioniMancanti, type NonPartita } from "../estensioni-mancanti.ts";
 
 const INATTIVITA_PREDEFINITA_MS = 15 * 60 * 1000;
 const SENZA_ACCESSO_IN_PAROLE = "Gemini non ha un accesso in questo ambiente: collegalo dalla pagina Impostazioni, alla voce Accessi.";
@@ -86,6 +87,8 @@ export class ConversazioneGemini implements PortaConversazione {
   #richiesteInCorso = 0;
   /** Il proprietario ha interrotto il turno: vale anche se la sessione non era ancora aperta. */
   #interruzioneChiesta = false;
+  /** Le estensioni che nell'ultimo avvio non sono partite (ADR 0087). */
+  readonly #mancanti: EstensioniMancanti;
   #inizioTurno = 0;
   #token = { ingresso: 0, uscita: 0 };
   readonly #note: string[] = [];
@@ -100,6 +103,7 @@ export class ConversazioneGemini implements PortaConversazione {
   constructor(cfg: ConfigurazioneConversazione, opzioni: OpzioniGemini = {}) {
     this.#cfg = cfg;
     this.#o = opzioni;
+    this.#mancanti = new EstensioniMancanti(cfg.alEvento);
     this.#impostazioni = cfg.impostazioni;
     this.#idSessione = cfg.idSessione === undefined || cfg.idSessione === "" ? undefined : cfg.idSessione;
     this.#traduzione = new TraduzioneGemini(() => this.#spazi);
@@ -193,6 +197,10 @@ export class ConversazioneGemini implements PortaConversazione {
     if (!this.#inTurno) this.#spegni();
   }
 
+  estensioniDaRiprovare(): boolean {
+    return this.#mancanti.daRiprovare;
+  }
+
   /** Le skill sono cambiate: al prossimo messaggio il programma riparte con la copia nuova. */
   ricaricaSkill(): void {
     if (!this.#inTurno) this.#spegni();
@@ -262,15 +270,17 @@ export class ConversazioneGemini implements PortaConversazione {
    */
   async #serverMcp(): Promise<ServerMcpAcp[]> {
     const tutti = { ...this.#cfg.strumentiNostri?.(), [SPAZIO_SFONDO]: strumentiInSfondo(this.#inSfondo) };
+    const mancanti: NonPartita[] = [];
     if (this.#cfg.estensioni !== undefined) {
       const { server: delleEstensioni, nonPartite } = await this.#cfg.estensioni.server(undefined, "gemini");
-      for (const { nome, motivo } of nonPartite) this.#cfg.alEvento({ tipo: "errore", messaggio: `L'estensione "${nome}" non è partita in questa conversazione: ${motivo}` });
+      mancanti.push(...nonPartite);
       Object.assign(tutti, delleEstensioni);
     }
     const raccolta = await RaccoltaStrumenti.apri(tutti, {
       cwd: this.#cfg.cartella,
-      alNonPartito: (nome, motivo) => this.#cfg.alEvento({ tipo: "errore", messaggio: `Gli strumenti di "${nome}" non sono partiti in questa conversazione: ${motivo}` }),
+      alNonPartito: (nome, motivo) => mancanti.push({ nome, motivo }),
     });
+    this.#mancanti.esito(mancanti);
     this.#raccolta = raccolta;
     const ponte = await PonteStrumenti.apri((spazio) => raccolta.serverPer(spazio));
     this.#ponte = ponte;

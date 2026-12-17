@@ -520,6 +520,11 @@ export interface PortaConversazione {
   ricaricaSkill?(): void;
   /** Le estensioni accese nell'ambiente sono cambiate: il processo dell'harness riparte con quelle nuove. */
   ricaricaEstensioni?(): void;
+  /**
+   * Vero se nell'ultimo avvio del processo qualche estensione non è partita: il motore comune lo fa
+   * ripartire prima del prossimo messaggio del proprietario, che così le riprova (ADR 0087).
+   */
+  estensioniDaRiprovare?(): boolean;
 }
 
 /**
