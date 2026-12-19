@@ -103,7 +103,15 @@ async function turno(threadId: string, idTurno: string, testo: string): Promise<
     notifica("item/started", { threadId, turnId: idTurno, item });
     notifica("item/completed", { threadId, turnId: idTurno, item });
   }
-  if (testo.includes("lento") || testo.includes("sondaggio")) {
+  // Come il Codex vero il 18 dicembre: pone il sondaggio asincrono e chiude subito il turno.
+  if (testo.includes("scegli il provider")) {
+    const item = { type: "agentMessage", id: "s3", text: "Provider?\n- Mistral\n- Ollama", delivery: "async", questions: [{ title: "Quale provider?", options: ["Mistral", "Ollama"] }] };
+    notifica("item/started", { threadId, turnId: idTurno, item });
+    notifica("item/completed", { threadId, turnId: idTurno, item });
+    detto = "Ti ho chiesto quale provider usare.";
+  }
+  if (testo.startsWith("Risposta alle domande che mi hai fatto")) detto = `Riprendo il lavoro con: ${testo.split("\n").slice(0, -1).join(" ")}`;
+  if ((testo.includes("lento") || testo.includes("sondaggio")) && !testo.startsWith("Risposta alle domande")) {
     const entrato = await new Promise<string>((arrivato) => {
       alMessaggioNelTurno = arrivato;
       setTimeout(() => arrivato("nulla"), 3000);

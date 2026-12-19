@@ -31,7 +31,7 @@ import { istruzioniDelloStile } from "../../protocollo/stili.ts";
 import type { ConfigurazioneConversazione } from "../conversazione.ts";
 import { ClienteAppServer, type RispostaAlServer } from "./cliente.ts";
 import { istruzioniDeiNomi } from "../nomi-degli-strumenti.ts";
-import { DomandeInSospeso } from "../domande.ts";
+import { DomandeInSospeso, type RisposteRaccolte } from "../domande.ts";
 import { improntaDegliStrumenti, StrumentiPerCodex, strumentiDelThread, type SpazioDiStrumenti } from "./strumenti.ts";
 import { ultimiScambi } from "../ultimi-scambi.ts";
 import type { Domanda, RispostaAlleDomande } from "../../protocollo/eventi.ts";
@@ -194,6 +194,13 @@ export class ConversazioneCodex implements PortaConversazione {
   #notaDelThreadNuovo: string | undefined;
   readonly #permessi = new Map<string, PermessoInAttesa>();
   readonly #domande: DomandeInSospeso;
+  /**
+   * Le domande asincrone (`request_user_input_async`): Codex non le aspetta, ma il lavoro sì (ADR 0088).
+   * Restano aperte anche dopo la fine del turno, e la risposta lo fa proseguire una volta sola.
+   */
+  readonly #domandeAsincrone: DomandeInSospeso;
+  /** Le domande asincrone si annullano solo con la conversazione. */
+  readonly #fineDelleAsincrone = new AbortController();
   /** Le domande in attesa si annullano quando il turno finisce. */
   #fineDelTurno = new AbortController();
   /** Gli strumenti di Shinka, collegati una volta per tutta la vita della conversazione. */
@@ -228,6 +235,7 @@ export class ConversazioneCodex implements PortaConversazione {
     this.#impostazioni = cfg.impostazioni;
     this.#idThread = cfg.idSessione === "" ? undefined : cfg.idSessione;
     this.#domande = new DomandeInSospeso(cfg.alEvento);
+    this.#domandeAsincrone = new DomandeInSospeso(cfg.alEvento);
     this.#inSfondo = new ComandiInSfondo(cfg.cartella, (voce) => {
       cfg.alEvento({ tipo: "nota", testo: notaDiFine(voce) });
       this.istruisci(messaggioDiFine(voce));
@@ -235,7 +243,7 @@ export class ConversazioneCodex implements PortaConversazione {
   }
 
   rispondiDomande(idDomande: string, risposta: RispostaAlleDomande): boolean {
-    return this.#domande.rispondi(idDomande, risposta);
+    return this.#domande.rispondi(idDomande, risposta) || this.#domandeAsincrone.rispondi(idDomande, risposta);
   }
 
   /** Le skill di Shinka sono cambiate: Codex rilegge la loro cartella. */
@@ -303,10 +311,12 @@ export class ConversazioneCodex implements PortaConversazione {
       this.#compatta();
       return;
     }
-    // Mentre Codex aspetta le risposte alle sue domande, un messaggio scritto in chat è la risposta.
-    if (this.#domande.inAttesa && allegati.length === 0 && testo.trim() !== "") {
+    // Mentre Codex aspetta le risposte alle sue domande, un messaggio scritto in chat è la risposta:
+    // prima a quelle che fermano il turno, altrimenti a quelle asincrone, che lo fanno ripartire.
+    const aperte = this.#domande.inAttesa ? this.#domande : this.#domandeAsincrone.inAttesa ? this.#domandeAsincrone : undefined;
+    if (aperte !== undefined && allegati.length === 0 && testo.trim() !== "") {
       this.#cfg.alEvento({ tipo: "messaggio-proprietario", id: randomUUID(), testo });
-      this.#domande.rispondiInChat(testo);
+      aperte.rispondiInChat(testo);
       return;
     }
     const id = randomUUID();
@@ -619,6 +629,7 @@ export class ConversazioneCodex implements PortaConversazione {
   /** La conversazione si chiude davvero: con lei i suoi comandi in sfondo, come con Claude. */
   chiudi(): void {
     this.#inSfondo.fermaTutti();
+    this.#fineDelleAsincrone.abort();
     this.#spegni();
   }
 
@@ -856,7 +867,7 @@ export class ConversazioneCodex implements PortaConversazione {
           domande.push({ domanda: voceDomanda.title, intestazione: "", opzioni: opzioni.map((etichetta) => ({ etichetta })), piuScelte: false });
         }
         if (domande.length === voce.questions.length) {
-          if (metodo === "item/completed") void this.#domandeAsincrone(voce.id, domande);
+          if (metodo === "item/completed") void this.#poniAsincrone(voce.id, domande);
           return;
         }
       }
@@ -970,15 +981,15 @@ export class ConversazioneCodex implements PortaConversazione {
     return { risultato: await strumenti.esegui(spazio, nome, argomenti) };
   }
 
-  /** A differenza della richiesta sincrona, la risposta entra come messaggio nel turno in corso. */
-  async #domandeAsincrone(id: string, domande: Domanda[]): Promise<void> {
-    const segnale = this.#fineDelTurno.signal;
-    const esito = await this.#domande.poni(domande, id, segnale);
-    if (segnale.aborted || esito.esito === "annullate" || !this.#inTurno) return;
-    const testo = esito.esito === "risposte"
-      ? esito.risposte.map((testo, i) => domande.length === 1 ? testo : `${i + 1}. ${testo}`).join("\n")
-      : esito.esito === "in-chat" ? esito.testo : "Ho saltato le domande. Procedi dove puoi senza la mia risposta.";
-    this.#manda([testo], [], undefined);
+  /**
+   * Le domande asincrone: Codex le pone e va avanti, spesso chiudendo il turno. La scheda resta
+   * aperta finché il proprietario risponde, salta o scrive in chat, anche molto dopo (ADR 0088).
+   * La risposta entra nel turno in corso, oppure ne apre uno nuovo che riprende il lavoro.
+   */
+  async #poniAsincrone(id: string, domande: Domanda[]): Promise<void> {
+    const esito = await this.#domandeAsincrone.poni(domande, id, this.#fineDelleAsincrone.signal);
+    if (esito.esito === "annullate") return;
+    this.#manda([testoDellaRispostaAsincrona(domande, esito)], [], undefined);
   }
 
   /** Codex pone domande al proprietario: le mostra la scheda delle domande di Shinka. */
@@ -1185,3 +1196,16 @@ export function motoreConfigurato(ambiente: NodeJS.ProcessEnv = process.env): Mo
 
 /** Per i tipi di chi riceve gli eventi. */
 export type { EventoConversazione };
+
+/**
+ * Ciò che arriva a Codex quando il proprietario risponde a domande asincrone: chiaro anche a turno
+ * finito, perché Codex riprenda il lavoro di prima senza chiedere di nuovo.
+ */
+export function testoDellaRispostaAsincrona(domande: readonly Domanda[], esito: RisposteRaccolte): string {
+  const prosegui = "Prosegui il lavoro di prima da dove l'avevi lasciato, senza chiedermelo di nuovo.";
+  if (esito.esito === "in-chat") return `Risposta alle domande che mi hai fatto, con un messaggio: «${esito.testo}».\n${prosegui}`;
+  if (esito.esito !== "risposte") return "Ho saltato le tue domande. Prosegui il lavoro di prima con scelte ragionevoli e dimmi quali hai fatto.";
+  const scelte = esito.risposte;
+  const risposte = domande.map((voce, posizione) => `${domande.length === 1 ? "" : `${posizione + 1}. `}${voce.domanda} → ${scelte[posizione] ?? ""}`).join("\n");
+  return `Risposta alle domande che mi hai fatto:\n${risposte}\n${prosegui}`;
+}

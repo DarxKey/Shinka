@@ -1031,6 +1031,8 @@ export async function avviaNodo(
     amministratore?: { stato(): StatoAmministratore; imposta(attivo: boolean): Promise<{ attivo: boolean; riparte: boolean } | { motivo: string }> };
     /** Il lettore di Reddit (ADR 0069). Senza, il nodo non lo dice. */
     lettoreReddit?: { preparato: boolean; leggi(url: string, commenti: boolean): Promise<EsitoLetturaReddit> };
+    /** Come il nodo apre una conversazione, al posto della finta: per esempio un motore vero con un programma finto. */
+    apriConversazione?: (configurazione: ConfigurazioneConversazione) => PortaConversazione;
   } = {},
 ): Promise<NodoInProva> {
   if (!banco.centro.server.listening) await banco.centro.listen({ host: "127.0.0.1", port: 0 });
@@ -1091,6 +1093,7 @@ export async function avviaNodo(
     ...(opzioni.applicazioni === undefined ? {} : { applicazioni: opzioni.applicazioni }),
     ...(opzioni.ponte === undefined ? {} : { ponte: opzioni.ponte }),
     apriConversazione: (configurazione) => {
+      if (opzioni.apriConversazione !== undefined) return opzioni.apriConversazione(configurazione);
       const conversazione = new ConversazioneFinta(configurazione);
       conversazioni.push(conversazione);
       return conversazione;

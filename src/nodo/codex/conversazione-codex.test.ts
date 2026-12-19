@@ -207,7 +207,7 @@ test("il sondaggio asincrono di Codex è una sola scheda e la risposta entra nel
   assert.equal(eventi.some((e) => e.tipo === "testo-iniziato"), false);
   assert.ok(conversazione.rispondiDomande("s2", { tipo: "risposte", risposte: ["Blu"] }));
   await finche(() => eventi.some((e) => e.tipo === "turno-concluso"), "il turno finisce");
-  assert.ok(eventi.some((e) => e.tipo === "testo-concluso" && e.testo === "Nel turno è entrato: Blu"));
+  assert.ok(eventi.some((e) => e.tipo === "testo-concluso" && e.testo.startsWith("Nel turno è entrato: Risposta alle domande") && e.testo.includes("Colore? → Blu")));
   assert.equal(eventi.filter((e) => e.tipo === "turno-iniziato").length, 1);
 });
 
@@ -600,4 +600,76 @@ test("un'estensione che non è partita si riprova al messaggio dopo, nella stess
   await finche(() => finiti() === 2, "il secondo turno finisce");
   assert.ok(eventi.some((evento) => evento.tipo === "nota" && evento.testo === 'L\'estensione "appunti" ora è attiva in questa conversazione.'));
   assert.equal(eventi.filter((evento) => evento.tipo === "errore").length, 1);
+});
+
+/** Una conversazione Codex attraverso il motore comune, con l'app-server che si spegne presto da inattivo. */
+function apriConMotore(t: { after(fn: () => unknown): void }) {
+  const cartella = mkdtempSync(join(tmpdir(), "shinka-codex-"));
+  const eventi: EventoConversazione[] = [];
+  const porta = apriConversazione(
+    {
+      cartella,
+      istruzioni: "claude-code",
+      strumenti: "claude-code",
+      strumentiSenzaRichiesta: [],
+      impostazioni: { permessi: "modifiche-libere", motore: "codex" },
+      inattivitaMs: 100,
+      alEvento: (evento) => eventi.push(evento),
+      alIdSessione: () => {},
+    },
+    { predefinito: "codex", apri: (cfg) => new ConversazioneCodex(cfg, { comando: FINTO }) },
+  );
+  t.after(async () => {
+    porta.chiudi();
+    await rm(cartella, { recursive: true, force: true });
+  });
+  const finiti = () => eventi.filter((evento) => evento.tipo === "turno-concluso").length;
+  const detti = () => eventi.flatMap((evento) => (evento.tipo === "testo-concluso" ? [evento.testo] : []));
+  return { porta, eventi, finiti, detti };
+}
+
+for (const dopoMs of [500, 61_000]) {
+  test(`un sondaggio asincrono resta aperto dopo il finale prematuro di Codex, e la scelta fatta dopo ${dopoMs / 1000} s riprende il lavoro una volta sola (ADR 0088)`, { timeout: dopoMs + 60_000 }, async (t) => {
+    const { porta, eventi, finiti, detti } = apriConMotore(t);
+    porta.invia("Prima di cominciare scegli il provider");
+    await finche(() => finiti() === 1, "Codex chiude il turno subito");
+    assert.deepEqual(detti(), ["Ti ho chiesto quale provider usare."]);
+    assert.ok(eventi.some((evento) => evento.tipo === "domande-poste" && evento.idDomande === "s3"));
+    // Né la fine del turno né l'app-server spento per inattività chiudono la scheda.
+    await new Promise((fatto) => setTimeout(fatto, dopoMs));
+    assert.equal(eventi.some((evento) => evento.tipo === "domande-chiuse"), false);
+
+    assert.equal(porta.rispondiDomande?.("s3", { tipo: "risposte", risposte: ["Mistral"] }), true);
+    await finche(() => finiti() === 2, "il lavoro riprende");
+    assert.deepEqual(eventi.find((evento) => evento.tipo === "domande-chiuse"), { tipo: "domande-chiuse", idDomande: "s3", esito: "risposte", risposte: ["Mistral"] });
+    assert.equal(detti().at(-1), "Riprendo il lavoro con: Risposta alle domande che mi hai fatto: Quale provider? → Mistral");
+    // Una volta sola: la scheda non risponde più, e nessun turno in più parte.
+    assert.equal(porta.rispondiDomande?.("s3", { tipo: "risposte", risposte: ["Ollama"] }), false);
+    await new Promise((fatto) => setTimeout(fatto, 300));
+    assert.equal(eventi.filter((evento) => evento.tipo === "turno-iniziato").length, 2);
+  });
+}
+
+test("a un sondaggio asincrono rimasto aperto si risponde anche scrivendo in chat, o saltandolo; con la chat chiusa si annulla (ADR 0088)", async (t) => {
+  const inChat = apriConMotore(t);
+  inChat.porta.invia("Prima di cominciare scegli il provider");
+  await finche(() => inChat.finiti() === 1, "Codex chiude il turno subito");
+  inChat.porta.invia("Usa Ollama, è già acceso");
+  await finche(() => inChat.finiti() === 2, "il lavoro riprende");
+  assert.equal(inChat.eventi.filter((evento) => evento.tipo === "messaggio-proprietario").length, 2);
+  assert.partialDeepStrictEqual(inChat.eventi.find((evento) => evento.tipo === "domande-chiuse"), { idDomande: "s3", esito: "in-chat" });
+  assert.equal(inChat.detti().at(-1), "Riprendo il lavoro con: Risposta alle domande che mi hai fatto, con un messaggio: «Usa Ollama, è già acceso».");
+
+  const saltato = apriConMotore(t);
+  saltato.porta.invia("Prima di cominciare scegli il provider");
+  await finche(() => saltato.finiti() === 1, "Codex chiude il turno subito");
+  assert.equal(saltato.porta.rispondiDomande?.("s3", { tipo: "saltate" }), true);
+  await finche(() => saltato.finiti() === 2, "il lavoro riprende senza la scelta");
+  assert.partialDeepStrictEqual(saltato.eventi.find((evento) => evento.tipo === "domande-chiuse"), { esito: "saltate" });
+
+  const chiusa = apriConMotore(t);
+  chiusa.porta.invia("Prima di cominciare scegli il provider");
+  await finche(() => chiusa.finiti() === 1, "Codex chiude il turno subito");
+  chiusa.porta.chiudi();
+  assert.partialDeepStrictEqual(chiusa.eventi.find((evento) => evento.tipo === "domande-chiuse"), { esito: "annullate" });
 });

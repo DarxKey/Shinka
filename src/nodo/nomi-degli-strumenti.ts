@@ -9,7 +9,8 @@ import type { Motore } from "../protocollo/impostazioni.ts";
 /** Per ogni nome di Claude Code, che cosa usare in quel motore. */
 const NOMI: Partial<Record<Motore, Record<string, string>>> = {
   codex: {
-    AskUserQuestion: "request_user_input_async (o request_user_input se disponibile). Per le scelte usa la scheda delle domande con opzioni, consigliata per prima. Aspetta la risposta prima di decidere.",
+    AskUserQuestion:
+      "request_user_input, che aspetta la risposta; se non c'è, request_user_input_async. Per le scelte usa la scheda delle domande con opzioni, consigliata per prima. Con request_user_input_async non andare avanti sulla scelta e non sceglierla tu: chiudi il turno dicendo che aspetti la risposta, che ti arriverà come messaggio, e da lì riprendi il lavoro.",
     Bash: "exec_command",
     "Read, Glob, Grep": "exec_command con i comandi della shell dell’ambiente",
     "Write, Edit": "apply_patch",
